@@ -333,7 +333,7 @@ static int kac_my_inode_permission(struct inode *inode, int mask)
 
 static int kac_my_inode_getattr(const struct path *path)
 {
-    if (path && path->dentry && unlikely(kac_is_hidden_inode_match(d_backing_inode(path->dentry))) &&
+    if (path && path->dentry && unlikely(kac_is_hidden_inode_match(d_inode(path->dentry))) &&
         kac_should_hide_for_current())
         return -ENOENT;
 
@@ -354,7 +354,7 @@ static void kac_resolve_hidden_paths(void)
         if (kern_path(kac_soter_paths[i], 0, &p) != 0)
             continue;
 
-        inode = d_backing_inode(p.dentry);
+        inode = d_inode(p.dentry);
         if (inode && inode->i_sb) {
             for (j = 0; j < count; j++) {
                 if (kac_hidden_inodes[j].ino == inode->i_ino && kac_hidden_inodes[j].sb == inode->i_sb) {

@@ -472,4 +472,14 @@
     <string name="kac_keybox_missing">Keybox missing (tap Import to load keybox.xml)</string>
     <string name="kac_keybox_import">Import Keybox</string>
     <string name="kac_home_suite_init_prompt">Shield core suite not initialized (%1$d missing). Tap to open App Shield for 1-tap cloud setup.</string>
+    <string name="kac_migrate_card_title">%1$s detected — Switch to KernelAC in 1 tap</string>
+    <string name="kac_migrate_card_sub">Keeps all modules &amp; settings · Auto backup + byte-for-byte SHA-256 verification</string>
+    <string name="kac_migrate_btn">Switch Now</string>
+    <string name="kac_migrate_dialog_title">Migrate to KernelAC</string>
+    <string name="kac_migrate_confirm_desc">Using root access granted by %1$s, KernelAC will seamlessly replace the kernel LKM and daemon:\n\n• Target Partition: %2$s\n• Kernel KMI: %3$s\n• Safety: Full partition backup + byte-for-byte SHA-256 read-back verification with auto-rollback\n• Zero Data Loss: Preserves all existing modules, root profiles, and configs</string>
+    <string name="kac_migrate_unsupported_kmi">This APK does not bundle an LKM for %1$s. Please download the universal multi-KMI release APK.</string>
+    <string name="kac_migrate_start">Start Migration</string>
+    <string name="kac_migrate_cancel">Cancel</string>
+    <string name="kac_migrate_running">Migrating safely, please do not close…</string>
+    <string name="kac_migrate_done_reboot">Reboot into KernelAC</string>
 </resources>

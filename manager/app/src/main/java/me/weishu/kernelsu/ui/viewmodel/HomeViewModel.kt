@@ -25,6 +25,9 @@ import me.weishu.kernelsu.ui.screen.home.SystemInfo
 import me.weishu.kernelsu.ui.screen.home.getManagerVersion
 import me.weishu.kernelsu.ui.util.KacEnvGuard
 import me.weishu.kernelsu.ui.util.KacEnvReport
+import me.weishu.kernelsu.ui.util.KacMigrationInfo
+import me.weishu.kernelsu.ui.util.KacMigrationPhase
+import me.weishu.kernelsu.ui.util.KacMigrator
 import me.weishu.kernelsu.ui.util.checkNewVersion
 import me.weishu.kernelsu.ui.util.getModuleCount
 import me.weishu.kernelsu.ui.util.getSELinuxStatusRaw
@@ -55,6 +58,7 @@ class HomeViewModel(
                 baseState.copy(
                     latestVersionInfo = it.latestVersionInfo,
                     shieldActionState = it.shieldActionState,
+                    migrationState = it.migrationState,
                 )
             }
             if (!baseState.checkUpdateEnabled || updateCheckInProgress ||
@@ -101,6 +105,78 @@ class HomeViewModel(
         }
     }
 
+    fun openMigrationConfirm() {
+        _uiState.update {
+            it.copy(
+                migrationState = it.migrationState.copy(
+                    phase = KacMigrationPhase.CONFIRM,
+                    logs = emptyList(),
+                    errorMessage = null,
+                )
+            )
+        }
+    }
+
+    fun dismissMigration() {
+        if (_uiState.value.migrationState.phase == KacMigrationPhase.RUNNING) return
+        _uiState.update {
+            it.copy(
+                migrationState = it.migrationState.copy(
+                    phase = KacMigrationPhase.IDLE,
+                    errorMessage = null,
+                )
+            )
+        }
+    }
+
+    fun startMigration() {
+        if (_uiState.value.migrationState.phase == KacMigrationPhase.RUNNING) return
+        val info = _uiState.value.migrationInfo
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    migrationState = it.migrationState.copy(
+                        phase = KacMigrationPhase.RUNNING,
+                        logs = listOf("开始从 ${info.detectedSource} 无缝迁移至 KernelAC…"),
+                        errorMessage = null,
+                    )
+                )
+            }
+            val result = withContext(Dispatchers.IO) {
+                KacMigrator.migrate(info) { line ->
+                    _uiState.update { state ->
+                        state.copy(
+                            migrationState = state.migrationState.copy(
+                                logs = state.migrationState.logs + line
+                            )
+                        )
+                    }
+                }
+            }
+            result.fold(
+                onSuccess = {
+                    _uiState.update { state ->
+                        state.copy(
+                            migrationState = state.migrationState.copy(
+                                phase = KacMigrationPhase.SUCCESS,
+                            )
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    _uiState.update { state ->
+                        state.copy(
+                            migrationState = state.migrationState.copy(
+                                phase = KacMigrationPhase.ERROR,
+                                errorMessage = err.message ?: "迁移失败",
+                            )
+                        )
+                    }
+                }
+            )
+        }
+    }
+
     private fun buildState(includeShellMetrics: Boolean): HomeUiState {
         val kernelVersion = getKernelVersion()
         val isManager = Natives.isManager
@@ -115,6 +191,15 @@ class HomeViewModel(
             KacEnvGuard.audit(isRootAvailable)
         } else {
             KacEnvReport()
+        }
+        val migrationInfo = if (includeShellMetrics) {
+            KacMigrator.detect(
+                isManager = isManager,
+                isRootAvailable = isRootAvailable,
+                isGki = kernelVersion.isGKI(),
+            )
+        } else {
+            KacMigrationInfo()
         }
         val suCount = if (includeShellMetrics && isManager) {
             runCatching { getSuperuserCount() }.getOrDefault(0)
@@ -156,6 +241,7 @@ class HomeViewModel(
                 }.getOrDefault(-1),
             ),
             envReport = envReport,
+            migrationInfo = migrationInfo,
             superuserCount = suCount,
             activeModuleCount = modCount,
         )

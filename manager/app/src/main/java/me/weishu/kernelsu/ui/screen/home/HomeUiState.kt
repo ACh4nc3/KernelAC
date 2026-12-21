@@ -3,6 +3,8 @@ package me.weishu.kernelsu.ui.screen.home
 import androidx.compose.runtime.Immutable
 import me.weishu.kernelsu.KernelVersion
 import me.weishu.kernelsu.ui.util.KacEnvReport
+import me.weishu.kernelsu.ui.util.KacMigrationInfo
+import me.weishu.kernelsu.ui.util.KacMigrationUiState
 import me.weishu.kernelsu.ui.util.module.LatestVersionInfo
 
 enum class ShieldActionState {
@@ -34,6 +36,8 @@ data class HomeUiState(
     val systemInfo: SystemInfo,
     val envReport: KacEnvReport = KacEnvReport(),
     val shieldActionState: ShieldActionState = ShieldActionState.IDLE,
+    val migrationInfo: KacMigrationInfo = KacMigrationInfo(),
+    val migrationState: KacMigrationUiState = KacMigrationUiState(),
     val superuserCount: Int = 0,
     val activeModuleCount: Int = 0,
 ) {
@@ -80,5 +84,9 @@ data class HomeActions(
     val onNavigateSuperuser: () -> Unit = {},
     val onNavigateModules: () -> Unit = {},
     val onOpenShieldScope: () -> Unit = {},
+    val onOpenMigrationConfirm: () -> Unit = {},
+    val onStartMigration: () -> Unit = {},
+    val onDismissMigration: () -> Unit = {},
+    val onRebootAfterMigration: () -> Unit = {},
     val onOpenAbout: () -> Unit = {},
 )

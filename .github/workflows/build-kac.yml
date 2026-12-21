@@ -4,18 +4,11 @@ on:
   push:
     branches: [ "main" ]
   workflow_dispatch:
-    inputs:
-      kmi:
-        description: 'Target GKI KMI version'
-        required: false
-        default: 'android14-6.1'
-        type: string
 
 jobs:
   build-lkm:
-    uses: ./.github/workflows/ddk-lkm.yml
+    uses: ./.github/workflows/build-lkm.yml
     with:
-      kmi: ${{ inputs.kmi || 'android14-6.1' }}
       package_name: 'io.kac.core'
       expected_size: '0x02ed'
       expected_hash: '7b2f3564001113f8fec842b6415c8ea8e93342345318599de6252d7f83758842'

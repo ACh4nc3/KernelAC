@@ -31,8 +31,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -51,6 +53,7 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -72,6 +75,9 @@ import me.weishu.kernelsu.ui.component.rebootlistpopup.RebootListPopupMiuix
 import me.weishu.kernelsu.ui.theme.LocalEnableBlur
 import me.weishu.kernelsu.ui.theme.isInDarkTheme
 import me.weishu.kernelsu.ui.util.KacEnvReport
+import me.weishu.kernelsu.ui.util.KacMigrationInfo
+import me.weishu.kernelsu.ui.util.KacMigrationPhase
+import me.weishu.kernelsu.ui.util.KacMigrationUiState
 import me.weishu.kernelsu.ui.util.overScrollTopAppBar
 import me.weishu.kernelsu.ui.util.rememberBlurBackdrop
 import me.weishu.kernelsu.ui.util.shouldShowSplitPane
@@ -263,6 +269,16 @@ fun HomePagerMiuix(
             onDismiss = { showShieldDetail = false },
         )
     }
+
+    if (state.migrationState.phase != KacMigrationPhase.IDLE) {
+        MigrationDialogMiuix(
+            info = state.migrationInfo,
+            migrationState = state.migrationState,
+            onStart = actions.onStartMigration,
+            onDismiss = actions.onDismissMigration,
+            onReboot = actions.onRebootAfterMigration,
+        )
+    }
 }
 
 @Composable
@@ -270,6 +286,12 @@ private fun WarningCardsSection(
     state: HomeUiState,
     actions: HomeActions,
 ) {
+    if (state.migrationInfo.eligible) {
+        MigrationPromptCardMiuix(
+            info = state.migrationInfo,
+            onClick = actions.onOpenMigrationConfirm,
+        )
+    }
     if (state.checkUpdateEnabled) {
         UpdateCard(state = state, actions = actions)
     }
@@ -1237,6 +1259,320 @@ private fun ShieldDetailDialog(
                         color = colorScheme.onSurface,
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MigrationPromptCardMiuix(
+    info: KacMigrationInfo,
+    onClick: () -> Unit,
+) {
+    val isDark = isInDarkTheme()
+    val bg = if (isDark) KacHeroOledBg else KacHeroDarkBg
+    val emerald = KacEmeraldDark
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.defaultColors(color = bg),
+        cornerRadius = 22.dp,
+        pressFeedbackType = PressFeedbackType.Sink,
+        onClick = onClick,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.horizontalGradient(
+                        colors = listOf(
+                            emerald.copy(alpha = 0.16f),
+                            Color.Transparent,
+                        )
+                    )
+                )
+                .padding(horizontal = 18.dp, vertical = 16.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(10.dp)
+                        .clip(CircleShape)
+                        .background(emerald),
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.kac_migrate_card_title, info.detectedSource),
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White,
+                    )
+                    Text(
+                        text = stringResource(R.string.kac_migrate_card_sub),
+                        fontSize = 12.sp,
+                        color = Color.White.copy(alpha = 0.68f),
+                        lineHeight = 16.sp,
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(emerald)
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.kac_migrate_btn),
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFF0A140D),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MigrationDialogMiuix(
+    info: KacMigrationInfo,
+    migrationState: KacMigrationUiState,
+    onStart: () -> Unit,
+    onDismiss: () -> Unit,
+    onReboot: () -> Unit,
+) {
+    val isDark = isInDarkTheme()
+    val emerald = if (isDark) KacEmeraldDark else KacEmeraldLight
+    val amber = if (isDark) KacAmberDark else KacAmberLight
+    val logScroll = rememberScrollState()
+
+    LaunchedEffect(migrationState.logs.size) {
+        logScroll.animateScrollTo(logScroll.maxValue)
+    }
+
+    Dialog(
+        onDismissRequest = {
+            if (migrationState.phase != KacMigrationPhase.RUNNING) onDismiss()
+        }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 500.dp)
+                .clip(RoundedCornerShape(26.dp))
+                .background(if (isDark) Color(0xFF1C1C1E) else Color.White)
+                .padding(22.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(10.dp)
+                        .clip(CircleShape)
+                        .background(
+                            when (migrationState.phase) {
+                                KacMigrationPhase.ERROR -> KacCrimsonDark
+                                KacMigrationPhase.CONFIRM -> if (info.isSupportedKmi) emerald else amber
+                                else -> emerald
+                            }
+                        )
+                )
+                Text(
+                    text = stringResource(R.string.kac_migrate_dialog_title),
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colorScheme.onSurface,
+                )
+            }
+
+            Spacer(Modifier.height(14.dp))
+
+            if (migrationState.phase == KacMigrationPhase.CONFIRM) {
+                if (info.isSupportedKmi) {
+                    Text(
+                        text = stringResource(
+                            R.string.kac_migrate_confirm_desc,
+                            info.detectedSource,
+                            info.targetPartition,
+                            info.currentKmi.ifEmpty { "GKI" },
+                        ),
+                        fontSize = 13.5.sp,
+                        lineHeight = 20.sp,
+                        color = colorScheme.onSurface.copy(alpha = 0.85f),
+                    )
+                } else {
+                    Text(
+                        text = stringResource(
+                            R.string.kac_migrate_unsupported_kmi,
+                            info.currentKmi.ifEmpty { "Unknown" },
+                        ),
+                        fontSize = 13.5.sp,
+                        lineHeight = 20.sp,
+                        color = amber,
+                    )
+                }
+            } else {
+                if (migrationState.phase == KacMigrationPhase.RUNNING) {
+                    Row(
+                        modifier = Modifier.padding(bottom = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                            color = emerald,
+                        )
+                        Text(
+                            text = stringResource(R.string.kac_migrate_running),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = emerald,
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(190.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(if (isDark) Color(0xFF101114) else Color(0xFFF3F4F6))
+                        .padding(12.dp)
+                        .verticalScroll(logScroll),
+                ) {
+                    Text(
+                        text = migrationState.logs.joinToString("\n"),
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                        fontFamily = FontFamily.Monospace,
+                        color = colorScheme.onSurface.copy(alpha = 0.88f),
+                    )
+                }
+                if (migrationState.phase == KacMigrationPhase.ERROR && !migrationState.errorMessage.isNullOrBlank()) {
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = migrationState.errorMessage,
+                        fontSize = 12.5.sp,
+                        color = KacCrimsonDark,
+                        lineHeight = 18.sp,
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+
+            when (migrationState.phase) {
+                KacMigrationPhase.CONFIRM -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (isDark) Color(0xFF2C2C2E) else Color(0xFFEFEFF4))
+                                .clickable(onClick = onDismiss)
+                                .padding(vertical = 11.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.kac_migrate_cancel),
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = colorScheme.onSurface,
+                            )
+                        }
+                        if (info.isSupportedKmi) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(emerald)
+                                    .clickable(onClick = onStart)
+                                    .padding(vertical = 11.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.kac_migrate_start),
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color(0xFF0A140D),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                KacMigrationPhase.SUCCESS -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(0.7f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (isDark) Color(0xFF2C2C2E) else Color(0xFFEFEFF4))
+                                .clickable(onClick = onDismiss)
+                                .padding(vertical = 11.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.kac_close),
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = colorScheme.onSurface,
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .weight(1.3f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(emerald)
+                                .clickable(onClick = onReboot)
+                                .padding(vertical = 11.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.kac_migrate_done_reboot),
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFF0A140D),
+                            )
+                        }
+                    }
+                }
+
+                KacMigrationPhase.ERROR -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (isDark) Color(0xFF2C2C2E) else Color(0xFFEFEFF4))
+                            .clickable(onClick = onDismiss)
+                            .padding(vertical = 11.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.kac_close),
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = colorScheme.onSurface,
+                        )
+                    }
+                }
+
+                else -> Unit
             }
         }
     }

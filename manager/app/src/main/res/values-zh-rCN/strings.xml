@@ -466,4 +466,14 @@
     <string name="kac_keybox_missing">尚未导入 Keybox（点击右侧导入三绿密钥）</string>
     <string name="kac_keybox_import">导入 Keybox</string>
     <string name="kac_home_suite_init_prompt">检测到护盾核心套件尚未初始化（缺 %1$d 项），点击前往「应用护盾」一键云端部署</string>
+    <string name="kac_migrate_card_title">检测到 %1$s，可一键无缝转换至 KernelAC</string>
+    <string name="kac_migrate_card_sub">保留全部现有模块与配置 · 自动备份原分区并执行 SHA-256 逐字节校验</string>
+    <string name="kac_migrate_btn">一键转换</string>
+    <string name="kac_migrate_dialog_title">无缝转换至 KernelAC</string>
+    <string name="kac_migrate_confirm_desc">即将利用当前 %1$s 授予的超级用户权限，自动将内核 LKM 与守护进程切换为 KernelAC：\n\n• 目标分区：%2$s\n• 当前内核 KMI：%3$s\n• 安全保障：先完整备份当前分区，写入后逐字节 SHA-256 回读校验，异常自动回滚\n• 数据完整：100% 保留原有模块、授权与配置文件</string>
+    <string name="kac_migrate_unsupported_kmi">当前安装包未内嵌 %1$s 对应的内核 LKM，请下载全内核 KMI 正式版安装包后再试。</string>
+    <string name="kac_migrate_start">开始转换</string>
+    <string name="kac_migrate_cancel">取消</string>
+    <string name="kac_migrate_running">正在安全转换，请勿关闭应用…</string>
+    <string name="kac_migrate_done_reboot">立即重启进入 KernelAC</string>
 </resources>

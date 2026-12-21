@@ -105,7 +105,7 @@ fn sync_hidden_uids_file() {
         .map(str::to_owned)
         .collect();
 
-    // Also include every package listed in HMA-OSS blacklist templates / extraAppList if installed
+    // Also include every package listed in HMA-OSS global blacklist templates if installed
     if let Ok(entries) = fs::read_dir("/data/misc") {
         for entry in entries.flatten() {
             let name = entry.file_name();
@@ -113,36 +113,21 @@ fn sync_hidden_uids_file() {
                 let cfg_path = entry.path().join("config.json");
                 if let Ok(raw) = fs::read_to_string(cfg_path)
                     && let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw)
-                {
-                    if let Some(templates) =
+                    && let Some(templates) =
                         val.get("templates").and_then(serde_json::Value::as_object)
-                    {
-                        for tpl in templates.values() {
-                            let is_wl = tpl
-                                .get("isWhitelist")
-                                .and_then(serde_json::Value::as_bool)
-                                .unwrap_or(false);
-                            if !is_wl
-                                && let Some(list) =
-                                    tpl.get("appList").and_then(serde_json::Value::as_array)
-                            {
-                                for item in list {
-                                    if let Some(p) = item.as_str() {
-                                        target_pkgs.insert(p.to_string());
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    if let Some(scope) = val.get("scope").and_then(serde_json::Value::as_object) {
-                        for sc in scope.values() {
-                            if let Some(extra) =
-                                sc.get("extraAppList").and_then(serde_json::Value::as_array)
-                            {
-                                for item in extra {
-                                    if let Some(p) = item.as_str() {
-                                        target_pkgs.insert(p.to_string());
-                                    }
+                {
+                    for tpl in templates.values() {
+                        let is_wl = tpl
+                            .get("isWhitelist")
+                            .and_then(serde_json::Value::as_bool)
+                            .unwrap_or(false);
+                        if !is_wl
+                            && let Some(list) =
+                                tpl.get("appList").and_then(serde_json::Value::as_array)
+                        {
+                            for item in list {
+                                if let Some(p) = item.as_str() {
+                                    target_pkgs.insert(p.to_string());
                                 }
                             }
                         }
