@@ -1,6 +1,16 @@
+**简体中文** | [English](README_EN.md) | [繁體中文](README_ZH-TW.md) | [日本語](README_JA.md)
+
 # KernelAC
 
-基于 [KernelSU](https://github.com/tiann/KernelSU) 修改的 Android GKI 内核级 Root 管理器（包名 `io.kac.core`）。
+<img src="assets/logo.svg" width="96" height="96" alt="KernelAC Logo" />
+
+基于 [KernelSU](https://github.com/tiann/KernelSU) 的 Android GKI 内核级 Root 管理器（包名 `io.kac.core`）。
+
+[![Release](https://img.shields.io/github/v/release/ACh4nc3/KernelAC?logo=github&label=Release)](https://github.com/ACh4nc3/KernelAC/releases/latest)
+[![Telegram](https://img.shields.io/badge/Telegram-@MidzysNest-26A5E4?logo=telegram&logoColor=white)](https://t.me/MidzysNest)
+[![Downloads](https://img.shields.io/github/downloads/ACh4nc3/KernelAC/total?logo=github&label=Downloads&color=28a745)](https://github.com/ACh4nc3/KernelAC/releases)
+[![License: GPL v2](https://img.shields.io/badge/License-GPL%20v2-orange.svg?logo=gnu)](https://www.gnu.org/licenses/old-licenses/gpl-2.0.en.html)
+[![License: GPL v3](https://img.shields.io/badge/License-GPL--3.0-orange.svg?logo=gnu)](https://www.gnu.org/licenses/gpl-3.0)
 
 本项目主要针对原版 KernelSU 在日常和游戏环境中的暴露与侧漏问题进行了修复和完善，并在管理器中加入了面向游戏及日常应用的针对性隐藏管理，减少额外折腾模块的成本。
 
