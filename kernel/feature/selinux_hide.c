@@ -252,17 +252,31 @@ static int __nocfi my_setprocattr(const char *name, void *value, size_t size)
         goto call_orig;
     }
 
-    if (strcmp(name, "current")) {
-        goto call_orig;
-    }
-
     struct ksu_task_security_struct *tsec;
     struct cred *new;
     u32 mysid = current_sid(), sid = 0, tmp_sid, ptsid;
+    u32 perm;
     int error, error2;
     char *str = value;
+    size_t orig_size = size;
 
-    error = ksu_avc_has_perm_compat(mysid, mysid, SECCLASS_PROCESS, PROCESS__SETCURRENT, NULL);
+    // Cover all SELinux procattr attributes that parse security contexts
+    // so non-stock types cannot be probed via sockcreate/fscreate/exec/keycreate.
+    if (!strcmp(name, "exec")) {
+        perm = PROCESS__SETEXEC;
+    } else if (!strcmp(name, "fscreate")) {
+        perm = PROCESS__SETFSCREATE;
+    } else if (!strcmp(name, "keycreate")) {
+        perm = PROCESS__SETKEYCREATE;
+    } else if (!strcmp(name, "sockcreate")) {
+        perm = PROCESS__SETSOCKCREATE;
+    } else if (!strcmp(name, "current")) {
+        perm = PROCESS__SETCURRENT;
+    } else {
+        goto call_orig;
+    }
+
+    error = ksu_avc_has_perm_compat(mysid, mysid, SECCLASS_PROCESS, perm, NULL);
     if (error)
         return error;
 
@@ -295,34 +309,54 @@ static int __nocfi my_setprocattr(const char *name, void *value, size_t size)
 	   checks and may_create for the file creation checks. The
 	   operation will then fail if the context is not permitted. */
     tsec = selinux_cred(new);
-    error = -EINVAL;
-    if (sid == 0)
-        goto abort_change;
+    if (!strcmp(name, "exec")) {
+        tsec->exec_sid = sid;
+    } else if (!strcmp(name, "fscreate")) {
+        tsec->create_sid = sid;
+    } else if (!strcmp(name, "keycreate")) {
+#ifdef KEY__CREATE
+        if (sid) {
+            error = ksu_avc_has_perm_compat(mysid, sid, SECCLASS_KEY, KEY__CREATE, NULL);
+            if (error)
+                goto abort_change;
+        }
+#endif
+        tsec->keycreate_sid = sid;
+    } else if (!strcmp(name, "sockcreate")) {
+        tsec->sockcreate_sid = sid;
+    } else if (!strcmp(name, "current")) {
+        error = -EINVAL;
+        if (sid == 0)
+            goto abort_change;
 
-    if (!current_is_single_threaded()) {
-        error = ksu_security_bounded_transition_compat(tsec->sid, sid);
+        if (!current_is_single_threaded()) {
+            error = ksu_security_bounded_transition_compat(tsec->sid, sid);
+            if (error)
+                goto abort_change;
+        }
+
+        /* Check permissions for the transition. */
+        error = ksu_avc_has_perm_compat(tsec->sid, sid, SECCLASS_PROCESS, PROCESS__DYNTRANSITION, NULL);
         if (error)
             goto abort_change;
-    }
 
-    /* Check permissions for the transition. */
-    error = ksu_avc_has_perm_compat(tsec->sid, sid, SECCLASS_PROCESS, PROCESS__DYNTRANSITION, NULL);
-    if (error)
+        /* Check for ptracing, and update the task SID if ok.
+            Otherwise, leave SID unchanged and fail. */
+        ptsid = ptrace_parent_sid();
+        if (ptsid != 0) {
+            error = ksu_avc_has_perm_compat(ptsid, sid, SECCLASS_PROCESS, PROCESS__PTRACE, NULL);
+            if (error)
+                goto abort_change;
+        }
+
+        tsec->sid = sid;
+    } else {
+        error = -EINVAL;
         goto abort_change;
-
-    /* Check for ptracing, and update the task SID if ok.
-        Otherwise, leave SID unchanged and fail. */
-    ptsid = ptrace_parent_sid();
-    if (ptsid != 0) {
-        error = ksu_avc_has_perm_compat(ptsid, sid, SECCLASS_PROCESS, PROCESS__PTRACE, NULL);
-        if (error)
-            goto abort_change;
     }
-
-    tsec->sid = sid;
 
     commit_creds(new);
-    return size;
+    return orig_size;
 
 abort_change:
     abort_creds(new);

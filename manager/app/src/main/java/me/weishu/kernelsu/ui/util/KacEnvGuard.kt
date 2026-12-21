@@ -1,0 +1,116 @@
+package me.weishu.kernelsu.ui.util
+
+import com.topjohnwu.superuser.ShellUtils
+
+/**
+ * Built-in Kernel AC (KAC) Environment Guard.
+ * Handles real environment hygiene without hooking or spoofing any detector app:
+ * - Restores stock /data/local/tmp permissions (0771) and cleans startup leftovers
+ * - Prevents runtime bind-mount drift on /proc/game_opt and /dev/scene
+ * - Isolates local Scene daemon ports (8765/8788) via Netfilter UID owner matching
+ * - Persists across reboots under /data/adb/service.d/kac_env_guard.sh
+ */
+object KacEnvGuard {
+    private const val GUARD_SCRIPT_PATH = "/data/adb/service.d/kac_env_guard.sh"
+
+    private val GUARD_SCRIPT_BODY = """
+#!/system/bin/sh
+# Kernel AC (KAC) built-in environment guard
+
+apply_firewall() {
+  SCENE_UID=${'$'}(stat -c '%u' /data/data/com.omarea.vtools 2>/dev/null)
+  [ -z "${'$'}SCENE_UID" ] && return 0
+
+  for IPT in iptables ip6tables; do
+    ${'$'}IPT -D OUTPUT -p tcp -m multiport --dports 8765,8788 -j KAC_PORT_GUARD 2>/dev/null || true
+    ${'$'}IPT -D INPUT ! -i lo -p tcp --dport 8788 -j REJECT --reject-with tcp-reset 2>/dev/null || true
+    ${'$'}IPT -F KAC_PORT_GUARD 2>/dev/null || true
+    ${'$'}IPT -X KAC_PORT_GUARD 2>/dev/null || true
+    ${'$'}IPT -N KAC_PORT_GUARD 2>/dev/null || true
+    ${'$'}IPT -A KAC_PORT_GUARD -m owner --uid-owner 0 -j RETURN
+    ${'$'}IPT -A KAC_PORT_GUARD -m owner --uid-owner "${'$'}SCENE_UID" -j RETURN
+    ${'$'}IPT -A KAC_PORT_GUARD -p tcp -j REJECT --reject-with tcp-reset
+    ${'$'}IPT -I OUTPUT 1 -p tcp -m multiport --dports 8765,8788 -j KAC_PORT_GUARD
+    ${'$'}IPT -I INPUT 1 ! -i lo -p tcp --dport 8788 -j REJECT --reject-with tcp-reset
+  done
+}
+
+patch_scene_powercfg() {
+  PCFG=/data/data/com.omarea.vtools/files/powercfg.sh
+  [ -f "${'$'}PCFG" ] || return 0
+  if grep -q "hide_value /proc/game_opt/cpu_max_freq" "${'$'}PCFG"; then
+    sed -i "s|hide_value /proc/game_opt/cpu_max_freq '0:2147483647 1:2147483647 2:2147483647 3:2147483647 4:2147483647 5:2147483647 6:2147483647 7:2147483647'|lock_value '0:2147483647 1:2147483647 2:2147483647 3:2147483647 4:2147483647 5:2147483647 6:2147483647 7:2147483647' /proc/game_opt/cpu_max_freq|g" "${'$'}PCFG"
+    sed -i "s|hide_value /proc/game_opt/cpu_min_freq '0:0 1:0 2:0 3:0 4:0 5:0 6:0 7:0'|lock_value '0:0 1:0 2:0 3:0 4:0 5:0 6:0 7:0' /proc/game_opt/cpu_min_freq|g" "${'$'}PCFG"
+  fi
+}
+
+cleanup_artifacts() {
+  rm -f /data/local/tmp/input_devices /cache/USER-NAME
+  chmod 0771 /data/local/tmp 2>/dev/null || true
+  if grep -qE "/dev/scene|/proc/game_opt" /proc/mounts 2>/dev/null; then
+    for i in 1 2 3 4; do
+      umount /proc/game_opt/cpu_max_freq 2>/dev/null || true
+      umount /proc/game_opt/cpu_min_freq 2>/dev/null || true
+      umount /dev/scene/proc/game_opt/cpu_max_freq 2>/dev/null || true
+      umount /dev/scene/proc/game_opt/cpu_min_freq 2>/dev/null || true
+    done
+    grep -q "/dev/scene" /proc/mounts 2>/dev/null || rm -rf /dev/scene
+  fi
+}
+
+if [ "${'$'}1" = "--now" ]; then
+  patch_scene_powercfg
+  apply_firewall
+  cleanup_artifacts
+  exit 0
+fi
+
+while [ "${'$'}(getprop sys.boot_completed)" != "1" ]; do sleep 2; done
+
+patch_scene_powercfg
+apply_firewall
+cleanup_artifacts
+
+for _ in 1 2 3 4 5; do
+  sleep 15
+  patch_scene_powercfg
+  cleanup_artifacts
+done
+
+if [ -n "${'$'}(pidof scene-daemon)" ]; then
+  am force-stop com.omarea.vtools 2>/dev/null || true
+fi
+""".trimIndent()
+
+    fun isEnabled(): Boolean {
+        val out = ShellUtils.fastCmd(KsuCli.SHELL, "[ -f $GUARD_SCRIPT_PATH ] && echo 1 || echo 0")
+        return out.trim() == "1"
+    }
+
+    fun enable(): Boolean {
+        val b64 = android.util.Base64.encodeToString(
+            GUARD_SCRIPT_BODY.toByteArray(Charsets.UTF_8),
+            android.util.Base64.NO_WRAP
+        )
+        val cmd = """
+            mkdir -p /data/adb/service.d &&
+            echo '$b64' | base64 -d > $GUARD_SCRIPT_PATH &&
+            chmod 755 $GUARD_SCRIPT_PATH &&
+            sh $GUARD_SCRIPT_PATH --now
+        """.trimIndent()
+        return KsuCli.SHELL.newJob().add(cmd).exec().isSuccess
+    }
+
+    fun disable(): Boolean {
+        val cmd = """
+            rm -f $GUARD_SCRIPT_PATH
+            for IPT in iptables ip6tables; do
+              ${'$'}IPT -D OUTPUT -p tcp -m multiport --dports 8765,8788 -j KAC_PORT_GUARD 2>/dev/null || true
+              ${'$'}IPT -D INPUT ! -i lo -p tcp --dport 8788 -j REJECT --reject-with tcp-reset 2>/dev/null || true
+              ${'$'}IPT -F KAC_PORT_GUARD 2>/dev/null || true
+              ${'$'}IPT -X KAC_PORT_GUARD 2>/dev/null || true
+            done
+        """.trimIndent()
+        return KsuCli.SHELL.newJob().add(cmd).exec().isSuccess
+    }
+}

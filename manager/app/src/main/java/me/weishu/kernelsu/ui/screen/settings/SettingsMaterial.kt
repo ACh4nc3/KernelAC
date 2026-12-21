@@ -231,6 +231,15 @@ fun SettingPagerMaterial(
                             )
                         },
                         {
+                            SegmentedSwitchItem(
+                                icon = Icons.Filled.VerifiedUser,
+                                title = stringResource(id = R.string.settings_kac_env_guard),
+                                summary = stringResource(id = R.string.settings_kac_env_guard_summary),
+                                checked = uiState.isKacEnvGuardEnabled,
+                                onCheckedChange = actions.onSetKacEnvGuardEnabled
+                            )
+                        },
+                        {
                             val sulogSummary = when (uiState.sulogStatus) {
                                 "unsupported" -> stringResource(id = R.string.feature_status_unsupported_summary)
                                 "managed" -> stringResource(id = R.string.feature_status_managed_summary)

@@ -1,0 +1,92 @@
+name: Build Kernel AC (KAC)
+
+on:
+  push:
+    branches: [ "kernel-ac", "main" ]
+  workflow_dispatch:
+    inputs:
+      kmi:
+        description: 'Target GKI KMI version'
+        required: false
+        default: 'android14-6.1'
+        type: string
+
+jobs:
+  build-lkm:
+    uses: ./.github/workflows/ddk-lkm.yml
+    with:
+      kmi: ${{ inputs.kmi || 'android14-6.1' }}
+      package_name: 'io.kac.core'
+      expected_size: '0x02ed'
+      expected_hash: '7b2f3564001113f8fec842b6415c8ea8e93342345318599de6252d7f83758842'
+
+  build-ksuinit:
+    uses: ./.github/workflows/ksuinit.yml
+
+  build-ksud:
+    needs: [build-lkm, build-ksuinit]
+    uses: ./.github/workflows/ksud.yml
+    with:
+      target: aarch64-linux-android
+      pack_lkm: true
+      pack_ksuinit: true
+
+  build-manager:
+    needs: [build-ksud]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'zulu'
+          java-version: '21'
+
+      - name: Setup Android NDK
+        uses: nttld/setup-ndk@v1
+        id: setup-ndk
+        with:
+          ndk-version: r29
+
+      - name: Download arm64 ksud (with packed LKM & ksuinit)
+        uses: actions/download-artifact@v8
+        with:
+          name: ksud-aarch64-linux-android
+          path: /tmp/ksud-arm64
+
+      - name: Place ksud binary into jniLibs
+        run: |
+          mkdir -p manager/app/src/main/jniLibs/arm64-v8a
+          cp /tmp/ksud-arm64/ksud manager/app/src/main/jniLibs/arm64-v8a/libksud.so
+          chmod 755 manager/app/src/main/jniLibs/arm64-v8a/libksud.so
+          ls -la manager/app/src/main/jniLibs/arm64-v8a
+
+      - name: Decode keystore if provided
+        if: ${{ secrets.KAC_KEYSTORE_B64 != '' }}
+        run: |
+          echo "${{ secrets.KAC_KEYSTORE_B64 }}" | base64 -d > manager/kac-release.jks
+
+      - name: Build Kernel AC Manager APK
+        working-directory: manager
+        env:
+          ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
+          KEYSTORE_FILE: ${{ secrets.KAC_KEYSTORE_B64 != '' && 'kac-release.jks' || '' }}
+          KEYSTORE_PASSWORD: ${{ secrets.KAC_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KAC_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KAC_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease \
+            -PKSU_PACKAGE_NAME=io.kac.core \
+            -PKSU_NAME="Kernel AC" \
+            ${KEYSTORE_FILE:+-PKEYSTORE_FILE="$KEYSTORE_FILE" -PKEYSTORE_PASSWORD="$KEYSTORE_PASSWORD" -PKEY_ALIAS="$KEY_ALIAS" -PKEY_PASSWORD="$KEY_PASSWORD"}
+
+      - name: Upload Kernel AC APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: KernelAC-manager-apk
+          path: manager/app/build/outputs/apk/release/*.apk

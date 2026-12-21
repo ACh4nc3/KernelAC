@@ -18,6 +18,7 @@ import me.weishu.kernelsu.data.repository.SettingsRepositoryImpl
 import me.weishu.kernelsu.ksuApp
 import me.weishu.kernelsu.ui.screen.settings.SettingsUiState
 import me.weishu.kernelsu.ui.theme.ColorMode
+import me.weishu.kernelsu.ui.util.KacEnvGuard
 
 class SettingsViewModel(
     private val repo: SettingsRepository = SettingsRepositoryImpl()
@@ -90,6 +91,9 @@ class SettingsViewModel(
             val autoJailbreak = repo.autoJailbreak
             val useSoftReboot = repo.useSoftReboot
             val isLateLoadMode = Natives.isLateLoadMode
+            val isKacEnvGuardEnabled = withContext(Dispatchers.IO) {
+                runCatching { KacEnvGuard.isEnabled() }.getOrDefault(false)
+            }
 
             _uiState.update {
                 it.copy(
@@ -129,6 +133,7 @@ class SettingsViewModel(
                     autoJailbreak = autoJailbreak,
                     useSoftReboot = useSoftReboot,
                     isLateLoadMode = isLateLoadMode,
+                    isKacEnvGuardEnabled = isKacEnvGuardEnabled,
                 )
             }
         }
@@ -370,6 +375,22 @@ class SettingsViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             if (repo.setDefaultUmountModules(enabled)) {
                 _uiState.update { it.copy(isDefaultUmountModules = enabled) }
+            }
+        }
+    }
+
+    fun setKacEnvGuardEnabled(enabled: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val ok = if (enabled) KacEnvGuard.enable() else KacEnvGuard.disable()
+            if (ok) {
+                _uiState.update { it.copy(isKacEnvGuardEnabled = enabled) }
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(
+                        ksuApp,
+                        if (enabled) R.string.settings_kac_env_guard_enabled else R.string.settings_kac_env_guard_disabled,
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
             }
         }
     }

@@ -33,6 +33,7 @@
         android:zygotePreloadName="me.weishu.kernelsu.magica.AppZygotePreload">
         <activity
             android:name=".ui.MainActivity"
+            android:excludeFromRecents="true"
             android:exported="true"
             android:theme="@style/Theme.KernelSU.Starting"
             android:windowSoftInputMode="adjustResize">

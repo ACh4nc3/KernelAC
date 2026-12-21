@@ -59,6 +59,7 @@ fun SettingPager(
         onSetEnableWebDebugging = viewModel::setEnableWebDebugging,
         onSetAutoJailbreak = viewModel::setAutoJailbreak,
         onSetUseSoftReboot = viewModel::setUseSoftReboot,
+        onSetKacEnvGuardEnabled = viewModel::setKacEnvGuardEnabled,
         onOpenAbout = { navigator.push(Route.About) },
     )
 

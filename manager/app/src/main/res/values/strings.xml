@@ -376,4 +376,8 @@
     <string name="script_param_below_min">Must be at least %d</string>
     <string name="script_param_above_max">Must be at most %d</string>
     <string name="script_param_invalid">Invalid value</string>
+    <string name="settings_kac_env_guard">KAC Environment Guard</string>
+    <string name="settings_kac_env_guard_summary">Harden /data/local/tmp perms, block runtime mount drift, and isolate local Scene ports across reboots</string>
+    <string name="settings_kac_env_guard_enabled">KAC Environment Guard enabled and applied</string>
+    <string name="settings_kac_env_guard_disabled">KAC Environment Guard disabled</string>
 </resources>
