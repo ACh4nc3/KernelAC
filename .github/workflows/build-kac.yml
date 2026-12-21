@@ -2,7 +2,7 @@ name: Build Kernel AC (KAC)
 
 on:
   push:
-    branches: [ "kernel-ac", "main" ]
+    branches: [ "main" ]
   workflow_dispatch:
     inputs:
       kmi:
@@ -65,25 +65,25 @@ jobs:
           chmod 755 manager/app/src/main/jniLibs/arm64-v8a/libksud.so
           ls -la manager/app/src/main/jniLibs/arm64-v8a
 
-      - name: Decode keystore if provided
-        if: ${{ secrets.KAC_KEYSTORE_B64 != '' }}
-        run: |
-          echo "${{ secrets.KAC_KEYSTORE_B64 }}" | base64 -d > manager/kac-release.jks
-
       - name: Build Kernel AC Manager APK
         working-directory: manager
         env:
           ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
-          KEYSTORE_FILE: ${{ secrets.KAC_KEYSTORE_B64 != '' && 'kac-release.jks' || '' }}
+          KAC_KEYSTORE_B64: ${{ secrets.KAC_KEYSTORE_B64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KAC_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KAC_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KAC_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
+          SIGN_ARGS=""
+          if [ -n "$KAC_KEYSTORE_B64" ]; then
+            echo "$KAC_KEYSTORE_B64" | base64 -d > kac-release.jks
+            SIGN_ARGS="-PKEYSTORE_FILE=kac-release.jks -PKEYSTORE_PASSWORD=$KEYSTORE_PASSWORD -PKEY_ALIAS=$KEY_ALIAS -PKEY_PASSWORD=$KEY_PASSWORD"
+          fi
           ./gradlew assembleRelease \
             -PKSU_PACKAGE_NAME=io.kac.core \
             -PKSU_NAME="Kernel AC" \
-            ${KEYSTORE_FILE:+-PKEYSTORE_FILE="$KEYSTORE_FILE" -PKEYSTORE_PASSWORD="$KEYSTORE_PASSWORD" -PKEY_ALIAS="$KEY_ALIAS" -PKEY_PASSWORD="$KEY_PASSWORD"}
+            $SIGN_ARGS
 
       - name: Upload Kernel AC APK
         uses: actions/upload-artifact@v7
