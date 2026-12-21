@@ -49,6 +49,13 @@ object KacEnvGuard {
 #!/system/bin/sh
 # KernelAC (KAC) built-in environment guard
 
+apply_selinux_dontaudit() {
+  if [ -x /data/adb/ksud ]; then
+    /data/adb/ksud sepolicy patch "dontaudit domain ksu * *" >/dev/null 2>&1 || true
+    /data/adb/ksud sepolicy patch "dontaudit domain ksu_file * *" >/dev/null 2>&1 || true
+  fi
+}
+
 isolate_scene_netns() {
   SCENE_BIN=/data/data/com.omarea.vtools/files/scene-daemon
   [ -x "${'$'}SCENE_BIN" ] || return 0
@@ -103,6 +110,7 @@ cleanup_artifacts() {
 }
 
 if [ "${'$'}1" = "--now" ]; then
+  apply_selinux_dontaudit
   patch_scene_powercfg
   isolate_scene_netns
   apply_firewall
@@ -112,6 +120,7 @@ fi
 
 while [ "${'$'}(getprop sys.boot_completed)" != "1" ]; do sleep 2; done
 
+apply_selinux_dontaudit
 patch_scene_powercfg
 isolate_scene_netns
 apply_firewall

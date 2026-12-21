@@ -163,6 +163,11 @@ void apply_kernelsu_rules()
     ksu_allow(db, "system_server", KERNEL_SU_DOMAIN, "process", "getpgid");
     ksu_allow(db, "system_server", KERNEL_SU_DOMAIN, "process", "sigkill");
 
+    // KernelAC: suppress AVC denial audit log leaks (tcontext=u:r:ksu:s0 / ksu_file)
+    // into unprivileged callers' logd/logcat while keeping SELinux denial enforcement intact.
+    ksu_dontaudit(db, "domain", KERNEL_SU_DOMAIN, ALL, ALL);
+    ksu_dontaudit(db, "domain", KERNEL_SU_FILE, ALL, ALL);
+
     rcu_assign_pointer(selinux_state.policy, pol);
     synchronize_rcu();
     ksu_destroy_sepolicy(old_pol);
