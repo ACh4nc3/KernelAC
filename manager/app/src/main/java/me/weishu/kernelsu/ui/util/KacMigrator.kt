@@ -71,7 +71,7 @@ object KacMigrator {
               KMI=${'$'}("$ksudBin" boot-info current-kmi 2>/dev/null | tail -n 1)
               echo "KMI=${'$'}KMI"
               if [ -n "${'$'}KMI" ]; then
-                "$ksudBin" boot-info supported-kmi 2>/dev/null | grep -qxF "${'$'}KMI" && echo "SUP=1" || echo "SUP=0"
+                "$ksudBin" boot-info supported-kmis 2>/dev/null | grep -qxF "${'$'}KMI" && echo "SUP=1" || echo "SUP=0"
               else
                 echo "SUP=0"
               fi
