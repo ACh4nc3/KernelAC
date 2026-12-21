@@ -1,56 +1,58 @@
-[English](README.md) | [Español](README_ES.md) | [简体中文](README_CN.md) | [繁體中文](README_TW.md) | **日本語** | [한국어](README_KR.md) | [Polski](README_PL.md) | [Português (Brasil)](README_PT-BR.md) | [Türkçe](README_TR.md) | [Русский](README_RU.md) | [Tiếng Việt](README_VI.md) | [Indonesia](README_ID.md) | [עברית](README_IW.md) | [हिंदी](README_IN.md) | [Italiano](README_IT.md)
+[简体中文](README_CN.md) | [English](README.md) | [繁體中文](README_TW.md) | **日本語**
 
-# KernelSU
+# KernelAC
 
-<img src="https://kernelsu.org/logo.png" style="width: 96px;" alt="logo">
+<img src="../assets/logo.svg" width="96" height="96" alt="KernelAC Logo" />
 
-Android におけるカーネルベースの root ソリューションです。
+[KernelSU](https://github.com/tiann/KernelSU) をベースにした Android GKI カーネルレベル Root マネージャー（パッケージ名: `io.kac.core`）。
 
-[![Latest release](https://img.shields.io/github/v/release/tiann/KernelSU?label=Release&logo=github)](https://github.com/tiann/KernelSU/releases/latest)
-[![Weblate](https://img.shields.io/badge/Localization-Weblate-teal?logo=weblate)](https://hosted.weblate.org/engage/kernelsu)
-[![Channel](https://img.shields.io/badge/Follow-Telegram-blue.svg?logo=telegram)](https://t.me/KernelSU)
+[![Release](https://img.shields.io/github/v/release/ACh4nc3/KernelAC?logo=github&label=Release)](https://github.com/ACh4nc3/KernelAC/releases/latest)
+[![Telegram](https://img.shields.io/badge/Telegram-@MidzysNest-26A5E4?logo=telegram&logoColor=white)](https://t.me/MidzysNest)
+[![Downloads](https://img.shields.io/github/downloads/ACh4nc3/KernelAC/total?logo=github&label=Downloads&color=28a745)](https://github.com/ACh4nc3/KernelAC/releases)
 [![License: GPL v2](https://img.shields.io/badge/License-GPL%20v2-orange.svg?logo=gnu)](https://www.gnu.org/licenses/old-licenses/gpl-2.0.en.html)
-[![GitHub License](https://img.shields.io/github/license/tiann/KernelSU?logo=gnu)](/LICENSE)
+[![License: GPL v3](https://img.shields.io/badge/License-GPL--3.0-orange.svg?logo=gnu)](https://www.gnu.org/licenses/gpl-3.0)
 
-## 特徴
+本プロジェクトは、標準の KernelSU における日常利用・ゲーム環境での環境露出やサイドチャネル漏洩をカーネルおよびデーモンレベルで修正・強化し、アプリ単位の隠蔽管理をマネージャーに統合したフォークです。
 
-1. カーネルベースの `su` と権限管理。
-2. [metamodules](https://kernelsu.org/ja_JP/guide/metamodule.html) に基づくモジュールシステム: プラグイン可能なシステムレス変更インフラストラクチャ。
-3. [アプリのプロファイル](https://kernelsu.org/guide/app-profile.html): root の権限をケージ内に閉じ込めます。
+## 主な変更点
 
-## 対応状況
+- **カーネル層の漏洩対策（LKM）**
+  - 5 経路の SELinux `setprocattr` 隠蔽をデフォルト有効化し、`dontaudit` ルールを追加して `/proc/self/attr/*` および AVC 監査ログの露出を抑制。
+  - `kac_path_hide` を追加：LSM inode フックにより隔離対象アプリから一般的な Soter 関連パスを隠蔽（システムサービスや決済アプリには影響しません）。
+  - `getpriority` / `ioprio_get` の UID 横断探索を、マネージャー・Root 許可アプリ・`/data/adb/kac/hidden_uids.txt` に記載された UID のみに限定して `-ESRCH` を返却。
+- **デーモンの改善（`ksud`）**
+  - `post-fs-data` 段階（`zygote` 起動前）でデバッグ／ブート関連プロパティを整合させ、`/data/adb/kac/hidden_uids.txt` を自動同期。
+  - `boot-completed` 段階で `/data/local/tmp` の権限修正と残留マウントの整理を実施。
+- **ゲーム・日常アプリ向け隠蔽管理**
+  - マネージャー内に「App Shield（应用护盾）」画面を実装し、ゲームや日常アプリごとに隔離対象を個別に選択可能。関連コンポーネントや Keybox の管理にも対応。
+  - スマートフォンおよびタブレット縦横表示に対応したホーム画面へ刷新（Miuix / Material テーマ対応）。
 
-KernelSU は GKI 2.0 デバイス（カーネルバージョン 5.10 以上）を公式にサポートしています。古いカーネル（4.14以上）とも互換性がありますが、自分でカーネルをビルドする必要があります。
+## 対応 GKI カーネル
 
-WSA 、ChromeOS とコンテナ上で動作する Android でも KernelSU を統合して動かせます。
+リリース APK には以下の arm64 GKI カーネル用 LKM を同梱しています：
 
-現在、`arm64-v8a` および `x86_64` アーキテクチャがサポートされています。
+- `android12-5.10`
+- `android13-5.10` / `android13-5.15`
+- `android14-5.15` / `android14-6.1`
+- `android15-6.6`
+- `android16-6.12`
+- `android17-6.18`（kg5 / kg6）
 
-> [!CAUTION]
-> 最近のカーネルバージョンでは、KernelSU が機能しなくなり、`x86_64` 上でカーネルパニックを引き起こす可能性のある破壊的な変更が実装されています！詳細についてはウェブサイトを確認してください！
+## インストール方法
 
-## 使用方法
+### 新規インストール
 
-- [インストール方法はこちら](https://kernelsu.org/ja_JP/guide/installation.html)
-- [ビルド方法はこちら](https://kernelsu.org/guide/how-to-build.html)
-- [公式サイト](https://kernelsu.org/ja_JP/)
+1. [Releases](https://github.com/ACh4nc3/KernelAC/releases) から最新の APK をダウンロードしてインストールします。
+2. マネージャー内のカーネル管理から、端末の純正 `init_boot.img`（Android 13 以降）または `boot.img` にパッチを当てます。
+3. パッチ済みイメージを `fastboot` で焼き、再起動します。
+4. 再起動後、App Shield から隠蔽したいゲームやアプリを選択してください。
 
-## 翻訳
+### 標準 KernelSU からの移行
 
-KernelSU をあなたの言語に翻訳するか、既存の翻訳を改善するには、[Weblate](https://hosted.weblate.org/engage/kernelsu/) を使用してください。Manager翻訳した PR は、Weblate と競合するため受け入れられなくなりました。
+すでに標準の KernelSU を導入している場合は、KernelAC をインストールして既存マネージャーで Root 権限を付与するだけで、ホーム画面上部の案内から直接カーネルを置き換えて再起動できます（書き込み前にパーティションを自動バックアップし、SHA-256 による読み戻し検証を実施。既存のモジュールや設定は維持されます）。
 
-## ディスカッション
+## 注意事項とライセンス
 
-- Telegram: [@KernelSU](https://t.me/KernelSU)
-
-## ライセンス
-
-- `kernel` と `uapi` ディレクトリの下にあるすべてのファイル： [GPL-2-only](https://www.gnu.org/licenses/old-licenses/gpl-2.0.en.html)。
-- `kernel` と `uapi` ディレクトリ以外のすべてのファイル： [GPL-3.0-or-later](https://www.gnu.org/licenses/gpl-3.0.html)。
-
-## クレジット
-
-- [kernel-assisted-superuser](https://git.zx2c4.com/kernel-assisted-superuser/about/)：KernelSU のアイデア元。
-- [Magisk](https://github.com/topjohnwu/Magisk)：強力な root ツール。
-- [genuine](https://github.com/brevent/genuine/)：apk v2 の署名検証。
-- [Diamorphine](https://github.com/m0nad/Diamorphine): rootkit のスキル。
+- `boot` / `init_boot` の書き換えにはリスクが伴います。作業前に必ず純正イメージのバックアップを保管してください。
+- ユーザー空間およびマネージャーは **GPL-3.0**、`kernel/` は **GPL-2.0-only** に従います。
+- [tiann/KernelSU](https://github.com/tiann/KernelSU) および関連コミュニティに感謝します。

@@ -1,4 +1,4 @@
-**简体中文** | [English](README_EN.md) | [繁體中文](README_ZH-TW.md) | [日本語](README_JA.md)
+**简体中文** | [English](docs/README.md) | [繁體中文](docs/README_TW.md) | [日本語](docs/README_JP.md)
 
 # KernelAC
 

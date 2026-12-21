@@ -1,62 +1,58 @@
-**English** | [Español](README_ES.md) | [简体中文](README_CN.md) | [繁體中文](README_TW.md) | [日本語](README_JP.md) | [한국어](README_KR.md) | [Polski](README_PL.md) | [Português (Brasil)](README_PT-BR.md) | [Türkçe](README_TR.md) | [Русский](README_RU.md) | [Tiếng Việt](README_VI.md) | [Indonesia](README_ID.md) | [עברית](README_IW.md) | [हिंदी](README_IN.md) | [Italiano](README_IT.md)
+[简体中文](README_CN.md) | **English** | [繁體中文](README_TW.md) | [日本語](README_JP.md)
 
-# KernelSU
+# KernelAC
 
-<img src="https://kernelsu.org/logo.png" style="width: 96px;" alt="logo">
+<img src="../assets/logo.svg" width="96" height="96" alt="KernelAC Logo" />
 
-A kernel-based root solution for Android devices.
+A kernel-based root manager for Android GKI devices forked from [KernelSU](https://github.com/tiann/KernelSU) (package: `io.kac.core`).
 
-[![Latest release](https://img.shields.io/github/v/release/tiann/KernelSU?label=Release&logo=github)](https://github.com/tiann/KernelSU/releases/latest)
-[![Weblate](https://img.shields.io/badge/Localization-Weblate-teal?logo=weblate)](https://hosted.weblate.org/engage/kernelsu)
-[![Channel](https://img.shields.io/badge/Follow-Telegram-blue.svg?logo=telegram)](https://t.me/KernelSU)
+[![Release](https://img.shields.io/github/v/release/ACh4nc3/KernelAC?logo=github&label=Release)](https://github.com/ACh4nc3/KernelAC/releases/latest)
+[![Telegram](https://img.shields.io/badge/Telegram-@MidzysNest-26A5E4?logo=telegram&logoColor=white)](https://t.me/MidzysNest)
+[![Downloads](https://img.shields.io/github/downloads/ACh4nc3/KernelAC/total?logo=github&label=Downloads&color=28a745)](https://github.com/ACh4nc3/KernelAC/releases)
 [![License: GPL v2](https://img.shields.io/badge/License-GPL%20v2-orange.svg?logo=gnu)](https://www.gnu.org/licenses/old-licenses/gpl-2.0.en.html)
-[![GitHub License](https://img.shields.io/github/license/tiann/KernelSU?logo=gnu)](/LICENSE)
+[![License: GPL v3](https://img.shields.io/badge/License-GPL--3.0-orange.svg?logo=gnu)](https://www.gnu.org/licenses/gpl-3.0)
 
-## Features
+KernelAC fixes and hardens common environment exposure and side-channel leaks found in stock KernelSU during daily and gaming use, and adds targeted per-app hiding directly in the manager.
 
-1. Kernel-based `su` and root access management.
-2. Module system based on [metamodules](https://kernelsu.org/guide/metamodule.html): Pluggable infrastructure for systemless modifications.
-3. [App Profile](https://kernelsu.org/guide/app-profile.html): Lock up the root power in a cage.
+## Key Changes
 
-## Compatibility state
+- **Kernel-Level Leak Fixes (LKM)**
+  - Enables 5-path SELinux `setprocattr` cloaking by default and appends `dontaudit` rules to reduce `/proc/self/attr/*` and AVC audit log exposure.
+  - Adds `kac_path_hide`: uses LSM inode hooks to hide common Soter paths from isolated apps without affecting system services or payment apps.
+  - Scopes cross-UID `getpriority` / `ioprio_get` isolation strictly to the manager, root-granted apps, and UIDs in `/data/adb/kac/hidden_uids.txt`, leaving system UIDs and regular apps untouched.
+- **Daemon Improvements (`ksud`)**
+  - Aligns debug/boot properties in `post-fs-data` before `zygote` starts and automatically syncs `/data/adb/kac/hidden_uids.txt`.
+  - Fixes `/data/local/tmp` permissions and cleans up mount leftovers in `boot-completed`.
+- **Targeted Hiding for Games & Daily Apps**
+  - Built-in **App Shield** screen to toggle hiding and isolation per app for games and daily apps, plus companion component and Keybox management.
+  - Redesigned manager UI supporting phones and landscape/portrait tablets (Miuix & Material themes).
 
-KernelSU officially supports Android GKI 2.0 devices (kernel 5.10+). Older kernels (4.14+) are also supported, but the kernel will need to be built manually.
+## Supported GKI Kernels
 
-With this, WSA, ChromeOS, and container-based Android are all supported.
+Release APKs bundle arm64 LKMs for:
 
-Currently, the `arm64-v8a` and `x86_64` architectures are supported.
+- `android12-5.10`
+- `android13-5.10` / `android13-5.15`
+- `android14-5.15` / `android14-6.1`
+- `android15-6.6`
+- `android16-6.12`
+- `android17-6.18` (kg5 / kg6)
 
-> [!CAUTION]
-> Recent kernel versions have implemented a breaking change causing KernelSU to fail and potentially trigger a kernel panic on `x86_64`! Check the website for more info!
+## Installation
 
-## Usage
+### Fresh Install
 
-- [Installation](https://kernelsu.org/guide/installation.html)
-- [How to build](https://kernelsu.org/guide/how-to-build.html)
-- [Official website](https://kernelsu.org/)
+1. Download and install the latest APK from [Releases](https://github.com/ACh4nc3/KernelAC/releases).
+2. Open Kernel Management and patch your stock `init_boot.img` (Android 13+) or `boot.img`.
+3. Flash the patched image with `fastboot` and reboot.
+4. Open **App Shield** and select the games or daily apps you want to isolate.
 
-## Translation
+### Switching from Stock KernelSU
 
-To help translate KernelSU, we no longer accept translation contributions via Weblate. All translations are now handled using LLMs.
+If your device already runs stock KernelSU, install KernelAC and grant it root access in your existing KernelSU manager. Open KernelAC and follow the prompt at the top of the home screen to replace the kernel directly (automatically backs up the current partition and verifies writes with byte-for-byte SHA-256 read-back while keeping all existing modules and configs).
 
-If you would like to add support for a new language, feel free to open a PR. Please note that modifications to existing English and Chinese translations are not accepted.
+## Notice & License
 
-## Discussion
-
-- Telegram: [@KernelSU](https://t.me/KernelSU)
-
-## Security
-
-For information on reporting security vulnerabilities in KernelSU, see [SECURITY.md](/SECURITY.md).
-
-## License
-
-- Files under the `kernel` and `uapi` directories are [GPL-2.0-only](https://www.gnu.org/licenses/old-licenses/gpl-2.0.en.html). The `uapi` headers additionally carry the [Linux-syscall-note](https://spdx.org/licenses/Linux-syscall-note.html), so userspace programs may include them.
-- All other parts except the `kernel` and `uapi` directories are [GPL-3.0-or-later](https://www.gnu.org/licenses/gpl-3.0.html).
-
-## Credits
-
-- [Kernel-Assisted Superuser](https://git.zx2c4.com/kernel-assisted-superuser/about/): The KernelSU idea.
-- [Magisk](https://github.com/topjohnwu/Magisk): The powerful root tool.
-- [genuine](https://github.com/brevent/genuine/): APK v2 signature validation.
-- [Diamorphine](https://github.com/m0nad/Diamorphine): Some rootkit skills.
+- Flashing `boot` / `init_boot` carries risk. Always keep a copy of your stock boot image before flashing.
+- Licensed under **GPL-3.0** (userspace & manager) and **GPL-2.0-only** (`kernel/`).
+- Credits to [tiann/KernelSU](https://github.com/tiann/KernelSU) and the Android kernel community.

@@ -1,60 +1,58 @@
-[English](README.md) | [Español](README_ES.md) | [简体中文](README_CN.md) | **繁體中文** | [日本語](README_JP.md) | [한국어](README_KR.md) | [Polski](README_PL.md) | [Português (Brasil)](README_PT-BR.md) | [Türkçe](README_TR.md) | [Русский](README_RU.md) | [Tiếng Việt](README_VI.md) | [Indonesia](README_ID.md) | [עברית](README_IW.md) | [हिंदी](README_IN.md) | [Italiano](README_IT.md)
+[简体中文](README_CN.md) | [English](README.md) | **繁體中文** | [日本語](README_JP.md)
 
-# KernelSU
+# KernelAC
 
-<img src="https://kernelsu.org/logo.png" style="width: 96px;" alt="標誌">
+<img src="../assets/logo.svg" width="96" height="96" alt="KernelAC Logo" />
 
-一套基於 Android 裝置核心的 Root 解決方案。
+基於 [KernelSU](https://github.com/tiann/KernelSU) 修改的 Android GKI 核心級 Root 管理器（套件名稱 `io.kac.core`）。
 
-[![最新版本](https://img.shields.io/github/v/release/tiann/KernelSU?label=%e7%99%bc%e8%a1%8c%e7%89%88%e6%9c%ac&logo=github)](https://github.com/tiann/KernelSU/releases/latest)
-[![Weblate](https://img.shields.io/badge/%e6%9c%ac%e5%9c%9f%e5%8c%96%e7%bf%bb%e8%ad%af-Weblate-teal?logo=weblate)](https://hosted.weblate.org/engage/kernelsu)
-[![頻道](https://img.shields.io/badge/%e8%bf%bd%e8%b9%a4-Telegram-blue.svg?logo=telegram)](https://t.me/KernelSU)
-[![授權條款：《GPL v2》](https://img.shields.io/badge/%e6%8e%88%e6%ac%8a%e6%a2%9d%e6%ac%be-%E3%80%8AGPL%20v2%E3%80%8B-orange.svg?logo=gnu)](https://www.gnu.org/licenses/old-licenses/gpl-2.0.en.html)
-[![GitHub 授權條款](https://img.shields.io/github/license/tiann/KernelSU?logo=gnu)](/LICENSE)
+[![Release](https://img.shields.io/github/v/release/ACh4nc3/KernelAC?logo=github&label=Release)](https://github.com/ACh4nc3/KernelAC/releases/latest)
+[![Telegram](https://img.shields.io/badge/Telegram-@MidzysNest-26A5E4?logo=telegram&logoColor=white)](https://t.me/MidzysNest)
+[![Downloads](https://img.shields.io/github/downloads/ACh4nc3/KernelAC/total?logo=github&label=Downloads&color=28a745)](https://github.com/ACh4nc3/KernelAC/releases)
+[![License: GPL v2](https://img.shields.io/badge/License-GPL%20v2-orange.svg?logo=gnu)](https://www.gnu.org/licenses/old-licenses/gpl-2.0.en.html)
+[![License: GPL v3](https://img.shields.io/badge/License-GPL--3.0-orange.svg?logo=gnu)](https://www.gnu.org/licenses/gpl-3.0)
 
-## 特色功能
+本專案主要針對原版 KernelSU 在日常與遊戲環境中的暴露與側漏問題進行修復和完善，並在管理器中加入面向遊戲及日常應用的針對性隱藏管理，減少額外折騰模組的成本。
 
-1. 以核心內 `su` 管理 Root 存取。
-2. 以 [metamodules](https://kernelsu.org/zh_TW/guide/metamodule.html) 運作模組系統：可插拔的無系統修改基礎架構。
-3. [App Profile](https://kernelsu.org/zh_TW/guide/app-profile.html)：使 Root 掌握的生殺大權受制於此。
+## 主要改動
 
-## 相容事態
+- **核心層環境側漏修復（LKM）**
+  - 預設開啟 5 路徑 SELinux `setprocattr` 隱匿並追加 `dontaudit` 策略，收斂 `/proc/self/attr/*` 與 AVC 稽核日誌外洩。
+  - 新增 `kac_path_hide`：透過 LSM inode hook 對隔離應用隱藏常見 Soter 路徑，不影響系統服務及日常支付應用。
+  - 針對性處理 `getpriority` / `ioprio_get` 跨 UID 探測：僅對管理器、已授權 Root 的應用及隱藏清單中的 UID 回傳 `-ESRCH`，不干擾系統 UID 與一般應用。
+- **守護行程完善（`ksud`）**
+  - `post-fs-data` 階段於 `zygote` 啟動前對齊除錯／啟動相關屬性，並自動同步 `/data/adb/kac/hidden_uids.txt`。
+  - `boot-completed` 階段修正 `/data/local/tmp` 權限，清理殘留掛載狀態。
+- **面向遊戲與日常場景的隱藏管理**
+  - 管理器內建「應用護盾」頁面，可針對遊戲與日常軟體單獨勾選隱藏與隔離範圍，並支援按需管理配套元件與 Keybox。
+  - 重寫管理器首頁與分欄排版，適配手機直向與平板橫直向（支援 Miuix / Material 雙主題）。
 
-理論上採以 Android GKI 2.0 的裝置（核心版本 5.10+），皆受 KernelSU 支援；採以老舊核心版本（4.14+）的裝置在手動建置核心後，亦受支援。
+## 支援的核心
 
-另可在 WSA、ChromeOS 一類的容器式 Android 中運作。
+正式版 APK 內建以下 arm64 GKI 核心的 LKM：
 
-目前支援 `arm64-v8a` 和 `x86_64` 架構。
+- `android12-5.10`
+- `android13-5.10` / `android13-5.15`
+- `android14-5.15` / `android14-6.1`
+- `android15-6.6`
+- `android16-6.12`
+- `android17-6.18`（kg5 / kg6）
 
-> [!CAUTION]
-> 最近的核心版本引入了一項破壞性更改，導致 KernelSU 在 `x86_64` 上執行失敗，甚至可能引發核心恐慌 (kernel panic)！請查看網站獲取更多資訊！
+## 安裝方式
 
-## 使用手冊
+### 全新安裝
 
-- [安裝教學](https://kernelsu.org/zh_TW/guide/installation.html)
-- [如何建置 KernelSU？](https://kernelsu.org/zh_TW/guide/how-to-build.html)
-- [官方網站](https://kernelsu.org/zh_TW/)
+1. 從 [Releases](https://github.com/ACh4nc3/KernelAC/releases) 下載最新 APK 並安裝。
+2. 於「核心管理」中選擇對應系統的原廠 `init_boot.img`（Android 13 及以上）或 `boot.img` 進行修補。
+3. 使用 `fastboot` 刷入修補後的映像檔並重新啟動。
+4. 重啟後開啟「應用護盾」，勾選需要隱藏環境的遊戲或日常應用即可。
 
-## 多語翻譯
+### 從原版 KernelSU 切換
 
-欲要協助 KernelSU 邁向多語化，抑或改進翻譯品質，請前往 [Weblate](https://hosted.weblate.org/engage/kernelsu/) 進行翻譯。為避免與 Weblate 上的翻譯發生衝突，現已不再受理翻譯相關的管理工具 PR。
+若裝置已安裝原版 KernelSU，可直接安裝本管理器並於原管理器授予 Root 權限，開啟後依首頁提示直接替換核心並重啟（操作前會自動備份原分區並執行 SHA-256 回讀校驗，原有模組與設定不受影響）。
 
-## 綜合討論
+## 說明與開源授權
 
-- Telegram：[@KernelSU](https://t.me/KernelSU)
-
-## 安全政策
-
-欲要得知、回報 KernelSU 的安全性漏洞，請參閱 [SECURITY.md](/SECURITY.md)。
-
-## 授權條款
-
-- 位於 `kernel` 與 `uapi` 資料夾的檔案以[《GPL-2.0-only》](https://www.gnu.org/licenses/old-licenses/gpl-2.0.en.html)規範。
-- 非位於 `kernel` 與 `uapi` 資料夾的其他檔案以[《GPL-3.0-or-later》](https://www.gnu.org/licenses/gpl-3.0.html)規範。
-
-## 致謝名單
-
-- [kernel-assisted-superuser](https://git.zx2c4.com/kernel-assisted-superuser/about/)：KernelSU 的靈感來源。
-- [Magisk](https://github.com/topjohnwu/Magisk)：強而有力的 Root 工具。
-- [genuine](https://github.com/brevent/genuine/)：用於確效 Apk v2 簽章。
-- [Diamorphine](https://github.com/m0nad/Diamorphine): 用於增進 Rootkit 技巧。
+- 刷寫 `boot` / `init_boot` 分區存在變磚風險，操作前建議自行保留對應系統版本的原廠映像檔。
+- 程式碼遵循上游授權：使用者空間與管理器採用 **GPL-3.0**，`kernel/` 採用 **GPL-2.0-only**。
+- 感謝 [tiann/KernelSU](https://github.com/tiann/KernelSU) 及相關開源社群專案。
