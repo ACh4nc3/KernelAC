@@ -278,7 +278,7 @@ private fun AboutContent(
                         scaleX = 1 - (iconProgress * 0.05f)
                         scaleY = 1 - (iconProgress * 0.05f)
                     }
-                    .background(Color.White)
+                    .background(Color(0xFF111114))
                     .onGloballyPositioned { coordinates ->
                         if (iconY != 0f) return@onGloballyPositioned
                         val y = coordinates.positionInWindow().y
@@ -287,7 +287,7 @@ private fun AboutContent(
                     },
             ) {
                 Image(
-                    modifier = Modifier.requiredSize(140.dp),
+                    modifier = Modifier.requiredSize(124.dp),
                     painter = painterResource(id = R.drawable.ic_launcher_foreground),
                     contentDescription = null,
                 )
@@ -320,8 +320,9 @@ private fun AboutContent(
                     ),
                 text = state.appName,
                 color = colorScheme.onBackground,
-                fontWeight = FontWeight.Bold,
-                fontSize = 35.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = (-0.5).sp,
+                fontSize = 32.sp,
             )
             Text(
                 modifier = Modifier

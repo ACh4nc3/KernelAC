@@ -15,8 +15,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import me.weishu.kernelsu.Natives
 import me.weishu.kernelsu.R
 import me.weishu.kernelsu.magica.MagicaService
+import me.weishu.kernelsu.ui.LocalMainPagerState
 import me.weishu.kernelsu.ui.LocalUiMode
 import me.weishu.kernelsu.ui.UiMode
 import me.weishu.kernelsu.ui.component.dialog.rememberLoadingDialog
@@ -37,6 +39,7 @@ fun HomePager(
     val context = LocalContext.current
     val loadingDialog = rememberLoadingDialog()
     val scope = rememberCoroutineScope()
+    val mainPagerState = LocalMainPagerState.current
     if (isCurrentPage) {
         LifecycleResumeEffect(viewModel) {
             viewModel.refresh()
@@ -59,6 +62,26 @@ fun HomePager(
                     Toast.makeText(context, R.string.jailbreak_timeout, Toast.LENGTH_LONG).show()
                 }
             }
+        },
+        onRunShieldClick = {
+            if (uiState.isRootAvailable) {
+                viewModel.runOneTapShield()
+            } else if (!uiState.isLateLoadMode) {
+                navigator.push(Route.Install)
+            }
+        },
+        onNavigateSuperuser = {
+            if (Natives.isFullFeatured()) {
+                mainPagerState.animateToPage(1)
+            }
+        },
+        onNavigateModules = {
+            if (Natives.isFullFeatured()) {
+                mainPagerState.animateToPage(2)
+            }
+        },
+        onOpenAbout = {
+            navigator.push(Route.About)
         },
     )
 

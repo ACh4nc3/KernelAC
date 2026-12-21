@@ -59,7 +59,7 @@ class SettingsRepositoryImpl : SettingsRepository {
         set(value) = prefs.edit { putBoolean("miuix_monet", value) }
 
     override var miuixPureBlack: Boolean
-        get() = prefs.getBoolean("miuix_pure_black", false)
+        get() = prefs.getBoolean("miuix_pure_black", true)
         set(value) = prefs.edit { putBoolean("miuix_pure_black", value) }
 
     override var keyColor: Int
@@ -91,7 +91,7 @@ class SettingsRepositoryImpl : SettingsRepository {
         set(value) = prefs.edit { putBoolean("enable_blur", value) }
 
     override var enableFloatingBottomBar: Boolean
-        get() = prefs.getBoolean("enable_floating_bottom_bar", false)
+        get() = prefs.getBoolean("enable_floating_bottom_bar", true)
         set(value) = prefs.edit { putBoolean("enable_floating_bottom_bar", value) }
 
 

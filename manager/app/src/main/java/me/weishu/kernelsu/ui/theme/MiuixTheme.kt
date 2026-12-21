@@ -40,7 +40,7 @@ fun MiuixKernelSUTheme(
                 }
             }
             val colors = MiuixTheme.colorScheme
-            val pureBlack = appSettings.miuixPureBlack && appSettings.colorMode.isMonet && darkTheme
+            val pureBlack = appSettings.miuixPureBlack && darkTheme
             MiuixTheme(colors = if (pureBlack) colors.withPureBlackBackground() else colors) {
                 MonetColorsProvider.UpdateCss()
                 content()

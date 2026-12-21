@@ -1,6 +1,6 @@
-# Kernel AC (KAC)
+# KernelAC (KAC)
 
-**Kernel AC (KAC)** is a hardened fork of [KernelSU](https://github.com/tiann/KernelSU) designed for clean daily-driver Android environments with built-in environment hygiene and expanded SELinux side-channel protection.
+**KernelAC (KAC)** is a flagship hardened fork of [KernelSU](https://github.com/tiann/KernelSU) designed as a "KSU Pro Max" daily-driver root manager with built-in environment hygiene, real-time shield diagnostics, and expanded SELinux side-channel protection.
 
 ## Key Enhancements over Upstream KernelSU
 
@@ -8,7 +8,7 @@
    - Extends `selinux_hide` from `current` alone to cover **all five** Linux SELinux procattr context-parsing paths (`current`, `sockcreate`, `fscreate`, `exec`, `keycreate`) using the stock `backup_sepolicy` for app UIDs (`>= 10000`).
    - Closes Socket SELinux context side-channel probes alongside upstream's `inode_setxattr` hook and single-pass timing-side-channel mitigation.
 2. **Custom Manager Identity (`io.kac.core`)**
-   - Branded as **Kernel AC** (`KAC`) with dedicated package ID `io.kac.core` and dedicated APK v2 signing verification in `kernel/Kbuild`.
+   - Branded as **KernelAC** (`KAC`) with dedicated package ID `io.kac.core` and dedicated APK v2 signing verification in `kernel/Kbuild`.
    - Sets `android:excludeFromRecents="true"` on `MainActivity` to prevent lingering Recent Tasks from triggering UID/package-visibility cross-checks when isolated by HMA-OSS.
 3. **Built-in KAC Environment Guard (`Settings -> KAC Environment Guard`)**
    - Persists `/data/adb/service.d/kac_env_guard.sh` across reboots.

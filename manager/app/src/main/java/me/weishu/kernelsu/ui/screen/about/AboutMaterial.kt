@@ -74,20 +74,21 @@ fun AboutScreenMaterial(
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .size(80.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(Color.White)
+                            .size(84.dp)
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(Color(0xFF111114))
                     ) {
                         Image(
+                            modifier = Modifier.size(112.dp),
                             painter = painterResource(id = R.drawable.ic_launcher_foreground),
                             contentDescription = null,
                             contentScale = FixedScale(1f)
                         )
                     }
                     Text(
-                        modifier = Modifier.padding(top = 12.dp),
+                        modifier = Modifier.padding(top = 14.dp),
                         text = state.appName,
-                        fontWeight = FontWeight.Medium,
+                        fontWeight = FontWeight.SemiBold,
                         fontSize = MaterialTheme.typography.headlineMedium.fontSize
                     )
                     Text(

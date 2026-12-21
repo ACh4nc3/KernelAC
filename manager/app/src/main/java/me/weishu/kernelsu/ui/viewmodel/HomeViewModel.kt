@@ -6,6 +6,7 @@ import android.system.Os
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -19,10 +20,15 @@ import me.weishu.kernelsu.data.repository.SettingsRepositoryImpl
 import me.weishu.kernelsu.getKernelVersion
 import me.weishu.kernelsu.ksuApp
 import me.weishu.kernelsu.ui.screen.home.HomeUiState
+import me.weishu.kernelsu.ui.screen.home.ShieldActionState
 import me.weishu.kernelsu.ui.screen.home.SystemInfo
 import me.weishu.kernelsu.ui.screen.home.getManagerVersion
+import me.weishu.kernelsu.ui.util.KacEnvGuard
+import me.weishu.kernelsu.ui.util.KacEnvReport
 import me.weishu.kernelsu.ui.util.checkNewVersion
+import me.weishu.kernelsu.ui.util.getModuleCount
 import me.weishu.kernelsu.ui.util.getSELinuxStatusRaw
+import me.weishu.kernelsu.ui.util.getSuperuserCount
 import me.weishu.kernelsu.ui.util.module.LatestVersionInfo
 import me.weishu.kernelsu.ui.util.resolveDeviceName
 import me.weishu.kernelsu.ui.util.rootAvailable
@@ -36,7 +42,7 @@ class HomeViewModel(
         const val UPDATE_RETRY_INTERVAL_MILLIS = 5 * 60 * 1_000L
     }
 
-    private val _uiState = MutableStateFlow(buildState())
+    private val _uiState = MutableStateFlow(buildState(includeShellMetrics = false))
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
 
     private var updateCheckInProgress = false
@@ -44,8 +50,13 @@ class HomeViewModel(
 
     fun refresh() {
         viewModelScope.launch {
-            val baseState = withContext(Dispatchers.IO) { buildState() }
-            _uiState.update { baseState.copy(latestVersionInfo = it.latestVersionInfo) }
+            val baseState = withContext(Dispatchers.IO) { buildState(includeShellMetrics = true) }
+            _uiState.update {
+                baseState.copy(
+                    latestVersionInfo = it.latestVersionInfo,
+                    shieldActionState = it.shieldActionState,
+                )
+            }
             if (!baseState.checkUpdateEnabled || updateCheckInProgress ||
                 SystemClock.elapsedRealtime() < nextUpdateCheckAt
             ) return@launch
@@ -66,15 +77,55 @@ class HomeViewModel(
         }
     }
 
-    private fun buildState(): HomeUiState {
+    fun runOneTapShield() {
+        if (_uiState.value.shieldActionState == ShieldActionState.RUNNING) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(shieldActionState = ShieldActionState.RUNNING) }
+            val report = withContext(Dispatchers.IO) {
+                val hasRoot = rootAvailable()
+                KacEnvGuard.hardenNow(hasRoot)
+            }
+            val resultState = if (report.allClear) {
+                ShieldActionState.ALL_CLEAR
+            } else {
+                ShieldActionState.HARDENED
+            }
+            _uiState.update {
+                it.copy(
+                    envReport = report,
+                    shieldActionState = resultState,
+                )
+            }
+            delay(1_600L)
+            _uiState.update { it.copy(shieldActionState = ShieldActionState.IDLE) }
+        }
+    }
+
+    private fun buildState(includeShellMetrics: Boolean): HomeUiState {
         val kernelVersion = getKernelVersion()
         val isManager = Natives.isManager
         val ksuVersion = if (isManager) Natives.version else null
         val kernelUAPIVersion = if (isManager) Natives.kernelUAPIVersion else null
         val managerUAPIVersion = Natives.managerUAPIVersion
         val lkmMode = ksuVersion?.let { if (kernelVersion.isGKI()) Natives.isLkmMode else null }
-        val isRootAvailable = rootAvailable()
+        val isRootAvailable = if (includeShellMetrics) rootAvailable() else false
         val managerVersion = getManagerVersion(ksuApp)
+
+        val envReport = if (includeShellMetrics) {
+            KacEnvGuard.audit(isRootAvailable)
+        } else {
+            KacEnvReport()
+        }
+        val suCount = if (includeShellMetrics && isManager) {
+            runCatching { getSuperuserCount() }.getOrDefault(0)
+        } else {
+            0
+        }
+        val modCount = if (includeShellMetrics && isRootAvailable) {
+            runCatching { getModuleCount() }.getOrDefault(0)
+        } else {
+            0
+        }
 
         return HomeUiState(
             kernelVersion = kernelVersion,
@@ -104,6 +155,9 @@ class HomeViewModel(
                     Os.prctl(21 /* PR_GET_SECCOMP */, 0, 0, 0, 0)
                 }.getOrDefault(-1),
             ),
+            envReport = envReport,
+            superuserCount = suCount,
+            activeModuleCount = modCount,
         )
     }
 }

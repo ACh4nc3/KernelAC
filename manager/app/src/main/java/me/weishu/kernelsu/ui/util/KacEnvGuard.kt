@@ -1,21 +1,53 @@
 package me.weishu.kernelsu.ui.util
 
+import androidx.compose.runtime.Immutable
 import com.topjohnwu.superuser.ShellUtils
+import me.weishu.kernelsu.Natives
+
+@Immutable
+data class KacEnvReport(
+    val hasRoot: Boolean = false,
+    val selinuxHideActive: Boolean = false,
+    val tmpDirPerm: String = "",
+    val tmpDirPermOk: Boolean = false,
+    val mountDriftClean: Boolean = false,
+    val sceneInstalled: Boolean = false,
+    val portGuardActive: Boolean = false,
+    val accessibilityClean: Boolean = false,
+    val bootGuardInstalled: Boolean = false,
+) {
+    val totalChecks: Int get() = 6
+
+    val passedChecks: Int
+        get() = listOf(
+            selinuxHideActive,
+            tmpDirPermOk,
+            mountDriftClean,
+            portGuardActive,
+            accessibilityClean,
+            bootGuardInstalled,
+        ).count { it }
+
+    val allClear: Boolean
+        get() = hasRoot && passedChecks == totalChecks
+}
 
 /**
- * Built-in Kernel AC (KAC) Environment Guard.
- * Handles real environment hygiene without hooking or spoofing any detector app:
+ * Built-in KernelAC (KAC) Environment Shield & Audit Engine.
+ * Handles genuine environment hygiene without hooking or spoofing any detector app:
+ * - Verifies KernelAC 5-path SELinux setprocattr side-channel hiding
  * - Restores stock /data/local/tmp permissions (0771) and cleans startup leftovers
  * - Prevents runtime bind-mount drift on /proc/game_opt and /dev/scene
  * - Isolates local Scene daemon ports (8765/8788) via Netfilter UID owner matching
- * - Persists across reboots under /data/adb/service.d/kac_env_guard.sh
+ * - Audits accessibility service hygiene and boot persistence
  */
 object KacEnvGuard {
     private const val GUARD_SCRIPT_PATH = "/data/adb/service.d/kac_env_guard.sh"
+    private const val LEGACY_SCRIPT_PATH = "/data/adb/service.d/scene_env_guard.sh"
 
     private val GUARD_SCRIPT_BODY = """
 #!/system/bin/sh
-# Kernel AC (KAC) built-in environment guard
+# KernelAC (KAC) built-in environment guard
 
 apply_firewall() {
   SCENE_UID=${'$'}(stat -c '%u' /data/data/com.omarea.vtools 2>/dev/null)
@@ -112,5 +144,71 @@ fi
             done
         """.trimIndent()
         return KsuCli.SHELL.newJob().add(cmd).exec().isSuccess
+    }
+
+    fun audit(isRootAvailable: Boolean): KacEnvReport {
+        if (!isRootAvailable) {
+            return KacEnvReport(hasRoot = false)
+        }
+        val selinuxHide = runCatching {
+            Natives.isManager && Natives.isSelinuxHideEnabled()
+        }.getOrDefault(false)
+
+        val script = """
+            echo "TMP=${'$'}(stat -c '%a' /data/local/tmp 2>/dev/null)"
+            echo "LEFTOVER=${'$'}([ -e /data/local/tmp/input_devices ] || [ -e /cache/USER-NAME ] && echo 1 || echo 0)"
+            echo "MOUNT=${'$'}(grep -qE '/dev/scene|/proc/game_opt' /proc/mounts 2>/dev/null && echo 1 || echo 0)"
+            echo "SCENE=${'$'}([ -d /data/data/com.omarea.vtools ] && echo 1 || echo 0)"
+            echo "IPT=${'$'}(iptables -S OUTPUT 2>/dev/null | grep -qE 'KAC_PORT_GUARD|SCENE_PORT_GUARD' && echo 1 || echo 0)"
+            echo "A11Y=${'$'}(settings get secure enabled_accessibility_services 2>/dev/null)"
+            echo "BOOT=${'$'}([ -f $GUARD_SCRIPT_PATH ] || [ -f $LEGACY_SCRIPT_PATH ] && echo 1 || echo 0)"
+        """.trimIndent()
+
+        val result = runCatching {
+            KsuCli.SHELL.newJob().add(script).to(ArrayList<String>(), null).exec().out
+        }.getOrDefault(emptyList())
+
+        val map = HashMap<String, String>()
+        for (line in result) {
+            val idx = line.indexOf('=')
+            if (idx > 0) {
+                map[line.substring(0, idx).trim()] = line.substring(idx + 1).trim()
+            }
+        }
+
+        val tmpPerm = map["TMP"].orEmpty()
+        val hasLeftover = map["LEFTOVER"] == "1"
+        val hasMountDrift = map["MOUNT"] == "1"
+        val sceneInstalled = map["SCENE"] == "1"
+        val iptGuard = map["IPT"] == "1"
+        val a11yRaw = map["A11Y"].orEmpty()
+        val a11yClean = a11yRaw.isEmpty() || a11yRaw == "null"
+        val bootInstalled = map["BOOT"] == "1"
+
+        return KacEnvReport(
+            hasRoot = true,
+            selinuxHideActive = selinuxHide,
+            tmpDirPerm = tmpPerm,
+            tmpDirPermOk = tmpPerm == "771" && !hasLeftover,
+            mountDriftClean = !hasMountDrift,
+            sceneInstalled = sceneInstalled,
+            portGuardActive = !sceneInstalled || iptGuard,
+            accessibilityClean = a11yClean,
+            bootGuardInstalled = bootInstalled,
+        )
+    }
+
+    fun hardenNow(isRootAvailable: Boolean): KacEnvReport {
+        if (!isRootAvailable) return KacEnvReport(hasRoot = false)
+        try {
+            if (Natives.isManager && !Natives.isSelinuxHideEnabled()) {
+                if (Natives.setSelinuxHideEnabled(true) == 0) {
+                    execKsud("feature save", true)
+                }
+            }
+        } catch (_: Throwable) {
+        }
+        enable()
+        return audit(true)
     }
 }

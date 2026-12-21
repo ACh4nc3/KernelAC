@@ -2,7 +2,15 @@ package me.weishu.kernelsu.ui.screen.home
 
 import androidx.compose.runtime.Immutable
 import me.weishu.kernelsu.KernelVersion
+import me.weishu.kernelsu.ui.util.KacEnvReport
 import me.weishu.kernelsu.ui.util.module.LatestVersionInfo
+
+enum class ShieldActionState {
+    IDLE,
+    RUNNING,
+    ALL_CLEAR,
+    HARDENED,
+}
 
 @Immutable
 data class HomeUiState(
@@ -24,6 +32,10 @@ data class HomeUiState(
     val latestVersionInfo: LatestVersionInfo,
     val currentManagerVersionCode: Long,
     val systemInfo: SystemInfo,
+    val envReport: KacEnvReport = KacEnvReport(),
+    val shieldActionState: ShieldActionState = ShieldActionState.IDLE,
+    val superuserCount: Int = 0,
+    val activeModuleCount: Int = 0,
 ) {
     val isSELinuxPermissive: Boolean
         get() = systemInfo.selinuxStatus == "Permissive"
@@ -64,4 +76,8 @@ data class HomeActions(
     val onInstallClick: () -> Unit,
     val onOpenUrl: (String) -> Unit,
     val onJailbreakClick: () -> Unit = {},
+    val onRunShieldClick: () -> Unit = {},
+    val onNavigateSuperuser: () -> Unit = {},
+    val onNavigateModules: () -> Unit = {},
+    val onOpenAbout: () -> Unit = {},
 )
