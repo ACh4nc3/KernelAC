@@ -8,6 +8,8 @@ use crate::defs;
 use log::{info, warn};
 use prop_rs_android::resetprop::ResetProp;
 use prop_rs_android::sys_prop;
+use std::collections::{BTreeSet, HashMap};
+use std::fmt::Write as _;
 use std::fs::{self, Permissions};
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
@@ -58,7 +60,121 @@ pub fn on_post_fs_data() {
     }
 
     sanitize_verified_boot_props();
+    sync_hidden_uids_file();
     apply_selinux_dontaudit();
+}
+
+const DEFAULT_HIDDEN_PACKAGES: &[&str] = &[
+    "io.kac.core",
+    "me.weishu.kernelsu",
+    "com.tencent.soter.soterserver",
+    "com.omarea.vtools",
+    "org.frknkrc44.hma_oss",
+    "com.tsng.hidemyapplist",
+    "bin.mt.plus",
+    "bin.mt.plus.canary",
+    "bin.mt.termex",
+    "io.github.xiaotong6666.fusehide",
+    "com.houvven.impad",
+    "com.zhenxi.hunter",
+    "icu.nullptr.applistdetector",
+    "icu.nullptr.nativetest",
+    "io.github.vvb2060.keyattestation",
+    "com.maple.detect",
+];
+
+fn sync_hidden_uids_file() {
+    let Ok(pkg_list) = fs::read_to_string("/data/system/packages.list") else {
+        return;
+    };
+
+    let mut pkg_to_uid: HashMap<&str, u32> = HashMap::new();
+    for line in pkg_list.lines() {
+        let mut parts = line.split_whitespace();
+        if let (Some(pkg), Some(uid_str)) = (parts.next(), parts.next())
+            && let Ok(uid) = uid_str.parse::<u32>()
+            && uid >= 10000
+        {
+            pkg_to_uid.insert(pkg, uid);
+        }
+    }
+
+    let mut target_pkgs: BTreeSet<String> = DEFAULT_HIDDEN_PACKAGES
+        .iter()
+        .copied()
+        .map(str::to_owned)
+        .collect();
+
+    // Also include every package listed in HMA-OSS blacklist templates / extraAppList if installed
+    if let Ok(entries) = fs::read_dir("/data/misc") {
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            if name.to_string_lossy().starts_with("hide_my_applist_") {
+                let cfg_path = entry.path().join("config.json");
+                if let Ok(raw) = fs::read_to_string(cfg_path)
+                    && let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw)
+                {
+                    if let Some(templates) =
+                        val.get("templates").and_then(serde_json::Value::as_object)
+                    {
+                        for tpl in templates.values() {
+                            let is_wl = tpl
+                                .get("isWhitelist")
+                                .and_then(serde_json::Value::as_bool)
+                                .unwrap_or(false);
+                            if !is_wl
+                                && let Some(list) =
+                                    tpl.get("appList").and_then(serde_json::Value::as_array)
+                            {
+                                for item in list {
+                                    if let Some(p) = item.as_str() {
+                                        target_pkgs.insert(p.to_string());
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if let Some(scope) = val.get("scope").and_then(serde_json::Value::as_object) {
+                        for sc in scope.values() {
+                            if let Some(extra) =
+                                sc.get("extraAppList").and_then(serde_json::Value::as_array)
+                            {
+                                for item in extra {
+                                    if let Some(p) = item.as_str() {
+                                        target_pkgs.insert(p.to_string());
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    let mut uids: BTreeSet<u32> = BTreeSet::new();
+    for pkg in &target_pkgs {
+        if let Some(&uid) = pkg_to_uid.get(pkg.as_str()) {
+            uids.insert(uid);
+        }
+    }
+
+    if !uids.is_empty() {
+        let mut content = String::new();
+        for u in &uids {
+            let _ = writeln!(content, "{u}");
+        }
+        let out_path = Path::new(defs::KAC_DIR).join("hidden_uids.txt");
+        if let Err(e) = fs::write(&out_path, content) {
+            warn!("KernelAC: failed to write hidden_uids.txt: {e}");
+        } else {
+            let _ = fs::set_permissions(&out_path, Permissions::from_mode(0o644));
+            info!(
+                "KernelAC: synced {} targeted hidden UID(s) to hidden_uids.txt",
+                uids.len()
+            );
+        }
+    }
 }
 
 /// Late boot hygiene executed after `sys.boot_completed=1` in a detached worker thread.
