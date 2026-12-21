@@ -35,6 +35,13 @@ object KacShieldScope {
     const val SHIELD_APPS_PATH = "$KAC_DIR/shield_apps.txt"
 
     private const val TRICKY_STORE_TARGET = "/data/adb/tricky_store/target.txt"
+    private const val SOTER_PACKAGE = "com.tencent.soter.soterserver"
+
+    private val SOTER_KEEP_APPS = setOf(
+        "com.tencent.mm",
+        "com.eg.android.AlipayGphone",
+        SOTER_PACKAGE,
+    )
 
     private val HIDDEN_TOOL_PACKAGES = listOf(
         "me.weishu.kernelsu",
@@ -328,15 +335,35 @@ object KacShieldScope {
                 )
             }
 
+            val hideSoter = !SOTER_KEEP_APPS.contains(packageName)
             val existing = scope.optJSONObject(packageName)
             if (existing == null) {
+                val extra = JSONArray()
+                if (hideSoter) {
+                    extra.put(SOTER_PACKAGE)
+                }
                 val entry = JSONObject().apply {
                     put("useWhitelist", false)
-                    put("excludeSystemApps", true)
+                    put("excludeSystemApps", !hideSoter)
                     put("applyTemplates", JSONArray().put(templateName))
-                    put("extraAppList", JSONArray())
+                    put("extraAppList", extra)
                 }
                 scope.put(packageName, entry)
+            } else if (hideSoter && !existing.optBoolean("useWhitelist", false)) {
+                existing.put("excludeSystemApps", false)
+                val extra = existing.optJSONArray("extraAppList") ?: JSONArray().also {
+                    existing.put("extraAppList", it)
+                }
+                var present = false
+                for (i in 0 until extra.length()) {
+                    if (extra.optString(i) == SOTER_PACKAGE) {
+                        present = true
+                        break
+                    }
+                }
+                if (!present) {
+                    extra.put(SOTER_PACKAGE)
+                }
             }
         } else {
             scope.remove(packageName)

@@ -15,21 +15,24 @@ use std::process::Command;
 use std::thread;
 use std::time::Duration;
 
-/// Properties aligned before `zygote` starts so unlocked bootloaders do not leak
-/// non-stock Verified Boot or debug flags to unprivileged apps.
-/// Only properties that already exist on the device and deviate from stock values
-/// are updated; stock security patch dates are never fabricated or overwritten.
-const VERIFIED_BOOT_PROPS: &[(&str, &str)] = &[
-    ("ro.boot.verifiedbootstate", "green"),
-    ("vendor.boot.verifiedbootstate", "green"),
-    ("ro.boot.flash.locked", "1"),
-    ("ro.boot.vbmeta.device_state", "locked"),
-    ("ro.boot.veritymode", "enforcing"),
+/// Base properties that are always safe to align before `zygote` starts.
+const BASE_HYGIENE_PROPS: &[(&str, &str)] = &[
     ("ro.boot.warranty_bit", "0"),
     ("ro.warranty_bit", "0"),
     ("sys.oem_unlock_allowed", "0"),
     ("ro.debuggable", "0"),
     ("ro.secure", "1"),
+];
+
+/// Bootloader / Verified Boot properties aligned only when a TEE attestation
+/// keybox provider is active, preventing cross-check contradictions between
+/// `getprop` and raw unlocked KeyMint certificates when no TEE provider is running.
+const TEE_DEPENDENT_BOOT_PROPS: &[(&str, &str)] = &[
+    ("ro.boot.verifiedbootstate", "green"),
+    ("vendor.boot.verifiedbootstate", "green"),
+    ("ro.boot.flash.locked", "1"),
+    ("ro.boot.vbmeta.device_state", "locked"),
+    ("ro.boot.veritymode", "enforcing"),
 ];
 
 const SELINUX_DONTAUDIT_RULES: &str = "\
@@ -72,23 +75,18 @@ pub fn on_boot_completed() {
     }
 }
 
-fn sanitize_verified_boot_props() {
-    if let Err(e) = sys_prop::init() {
-        warn!("KernelAC: sys_prop::init failed during post-fs-data: {e}");
-        return;
+fn has_active_tee_provider() -> bool {
+    if Path::new("/data/adb/kac/keybox.xml").is_file() {
+        return true;
     }
+    Path::new("/data/adb/tricky_store/keybox.xml").is_file()
+        && Path::new("/data/adb/modules/tricky_store").is_dir()
+        && !Path::new("/data/adb/modules/tricky_store/disable").exists()
+}
 
-    let rp = ResetProp {
-        skip_svc: true,
-        persistent: false,
-        persist_only: false,
-        verbose: false,
-        show_context: false,
-        rebuild: false,
-    };
-
+fn apply_prop_table(rp: &ResetProp, table: &[(&str, &str)]) -> usize {
     let mut updated = 0usize;
-    for &(name, target) in VERIFIED_BOOT_PROPS {
+    for &(name, target) in table {
         if let Some(current) = rp.get(name)
             && !current.is_empty()
             && current != target
@@ -104,8 +102,32 @@ fn sanitize_verified_boot_props() {
             }
         }
     }
+    updated
+}
 
-    info!("KernelAC: post-fs-data Verified Boot prop hygiene complete ({updated} updated)");
+fn sanitize_verified_boot_props() {
+    if let Err(e) = sys_prop::init() {
+        warn!("KernelAC: sys_prop::init failed during post-fs-data: {e}");
+        return;
+    }
+
+    let rp = ResetProp {
+        skip_svc: true,
+        persistent: false,
+        persist_only: false,
+        verbose: false,
+        show_context: false,
+        rebuild: false,
+    };
+
+    let mut updated = apply_prop_table(&rp, BASE_HYGIENE_PROPS);
+    if has_active_tee_provider() {
+        updated += apply_prop_table(&rp, TEE_DEPENDENT_BOOT_PROPS);
+    } else {
+        info!("KernelAC: no active TEE provider detected, keeping raw Verified Boot props consistent");
+    }
+
+    info!("KernelAC: post-fs-data prop hygiene complete ({updated} updated)");
 }
 
 fn apply_selinux_dontaudit() {

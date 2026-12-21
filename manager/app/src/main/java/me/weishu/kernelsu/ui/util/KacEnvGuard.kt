@@ -62,11 +62,6 @@ apply_selinux_dontaudit() {
 align_verified_boot_props() {
   [ -x /data/adb/ksud ] || return 0
   for pair in \
-    "ro.boot.verifiedbootstate=green" \
-    "vendor.boot.verifiedbootstate=green" \
-    "ro.boot.flash.locked=1" \
-    "ro.boot.vbmeta.device_state=locked" \
-    "ro.boot.veritymode=enforcing" \
     "ro.boot.warranty_bit=0" \
     "ro.warranty_bit=0" \
     "sys.oem_unlock_allowed=0" \
@@ -80,6 +75,22 @@ align_verified_boot_props() {
       /data/adb/ksud resetprop -n "${'$'}k" "${'$'}v" >/dev/null 2>&1 || true
     fi
   done
+  if [ -f /data/adb/kac/keybox.xml ] || ( [ -f /data/adb/tricky_store/keybox.xml ] && [ -d /data/adb/modules/tricky_store ] && [ ! -e /data/adb/modules/tricky_store/disable ] ); then
+    for pair in \
+      "ro.boot.verifiedbootstate=green" \
+      "vendor.boot.verifiedbootstate=green" \
+      "ro.boot.flash.locked=1" \
+      "ro.boot.vbmeta.device_state=locked" \
+      "ro.boot.veritymode=enforcing"
+    do
+      k=${'$'}{pair%%=*}
+      v=${'$'}{pair#*=}
+      cur=${'$'}(getprop "${'$'}k" 2>/dev/null)
+      if [ -n "${'$'}cur" ] && [ "${'$'}cur" != "${'$'}v" ]; then
+        /data/adb/ksud resetprop -n "${'$'}k" "${'$'}v" >/dev/null 2>&1 || true
+      fi
+    done
+  fi
 }
 
 isolate_scene_netns() {
