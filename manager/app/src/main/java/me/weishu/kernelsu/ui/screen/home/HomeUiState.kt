@@ -88,5 +88,6 @@ data class HomeActions(
     val onStartMigration: () -> Unit = {},
     val onDismissMigration: () -> Unit = {},
     val onRebootAfterMigration: () -> Unit = {},
+    val onOpenTelegram: () -> Unit = {},
     val onOpenAbout: () -> Unit = {},
 )

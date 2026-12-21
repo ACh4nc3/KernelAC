@@ -1,6 +1,7 @@
 package me.weishu.kernelsu.ui.screen.home
 
 import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -88,6 +89,13 @@ fun HomePager(
         onStartMigration = viewModel::startMigration,
         onDismissMigration = viewModel::dismissMigration,
         onRebootAfterMigration = { reboot() },
+        onOpenTelegram = {
+            val tgIntent = Intent(Intent.ACTION_VIEW, Uri.parse("tg://resolve?domain=MidzysNest")).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            runCatching { context.startActivity(tgIntent) }
+                .onFailure { uriHandler.openUri("https://t.me/MidzysNest") }
+        },
         onOpenAbout = {
             navigator.push(Route.About)
         },

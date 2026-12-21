@@ -37,8 +37,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -114,8 +118,8 @@ fun HomePagerMaterial(
             val isLandscapeTablet = maxWidth >= 840.dp
             val isPortraitTablet = maxWidth in 600.dp..839.dp
             val containerMaxWidth = when {
-                isLandscapeTablet -> 820.dp
-                isPortraitTablet -> 540.dp
+                isLandscapeTablet -> 920.dp
+                isPortraitTablet -> 580.dp
                 else -> Dp.Unspecified
             }
             val outerPad = when {
@@ -229,6 +233,26 @@ fun HomePagerMaterial(
                                     .fillMaxHeight(),
                             )
                         }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(IntrinsicSize.Max),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            SupportCardMaterial(
+                                onOpenGitHub = { actions.onOpenUrl("https://github.com/ACh4nc3/KernelAC") },
+                                modifier = Modifier
+                                    .weight(5f)
+                                    .fillMaxHeight(),
+                            )
+                            TelegramChannelCardMaterial(
+                                onOpenTelegram = actions.onOpenTelegram,
+                                onOpenAbout = actions.onOpenAbout,
+                                modifier = Modifier
+                                    .weight(7f)
+                                    .fillMaxHeight(),
+                            )
+                        }
                     } else {
                         HeroAnchorMaterial(
                             state = state,
@@ -252,18 +276,16 @@ fun HomePagerMaterial(
                             twoColumns = isPortraitTablet,
                             modifier = Modifier.fillMaxWidth(),
                         )
+                        SupportCardMaterial(
+                            onOpenGitHub = { actions.onOpenUrl("https://github.com/ACh4nc3/KernelAC") },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        TelegramChannelCardMaterial(
+                            onOpenTelegram = actions.onOpenTelegram,
+                            onOpenAbout = actions.onOpenAbout,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
-
-                    Text(
-                        text = stringResource(R.string.kac_colophon, state.systemInfo.managerVersion),
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .clickable(onClick = actions.onOpenAbout)
-                            .padding(horizontal = 16.dp, vertical = 6.dp),
-                    )
 
                     Spacer(
                         Modifier.height(
@@ -603,56 +625,69 @@ private fun ShieldSummaryMaterial(
                 .padding(20.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text(
-                        text = stringResource(R.string.kac_shield_title),
-                        fontSize = 15.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.kac_shield_title),
+                            fontSize = 15.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(badgeBg)
+                                .padding(horizontal = 9.dp, vertical = 3.dp),
+                        ) {
+                            Text(
+                                text = badgeText,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = badgeFg,
+                            )
+                        }
+                    }
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
-                            .background(badgeBg)
-                            .padding(horizontal = 9.dp, vertical = 3.dp),
+                            .background(emerald.copy(alpha = if (isDark) 0.16f else 0.11f))
+                            .clickable(onClick = onOpenShieldScope)
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
                     ) {
                         Text(
-                            text = badgeText,
+                            text = if (envReport.protectedAppCount > 0) {
+                                stringResource(R.string.kac_shield_scope_pill_count, envReport.protectedAppCount)
+                            } else {
+                                stringResource(R.string.kac_shield_scope_pill)
+                            },
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.Medium,
-                            color = badgeFg,
+                            color = emerald,
+                            maxLines = 1,
                         )
                     }
                 }
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(emerald.copy(alpha = if (isDark) 0.16f else 0.11f))
-                        .clickable(onClick = onOpenShieldScope)
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
-                ) {
-                    Text(
-                        text = if (envReport.protectedAppCount > 0) {
-                            stringResource(R.string.kac_shield_scope_pill_count, envReport.protectedAppCount)
-                        } else {
-                            stringResource(R.string.kac_shield_scope_pill)
-                        },
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = emerald,
-                        maxLines = 1,
-                    )
-                }
+                Text(
+                    text = if (envReport.hasRoot) {
+                        stringResource(R.string.kac_shield_engine_summary)
+                    } else {
+                        stringResource(R.string.kac_shield_engine_summary_inactive)
+                    },
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
 
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(12.dp))
 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 chips.chunked(columns).forEach { rowItems ->
@@ -848,11 +883,18 @@ private fun DeviceKernelMaterial(
                         MatSpecCell(stringResource(R.string.home_device_model), systemInfo.deviceModel, Modifier.weight(1f))
                         MatSpecCell(stringResource(R.string.home_manager_version), systemInfo.managerVersion, Modifier.weight(1f))
                     }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        MatSpecCell(stringResource(R.string.home_kernel), systemInfo.kernelVersion, Modifier.weight(1f))
+                        MatSpecCell(stringResource(R.string.kac_android_version_label), systemInfo.androidVersion, Modifier.weight(1f))
+                    }
                 } else {
                     MatSpecCell(stringResource(R.string.home_device_model), systemInfo.deviceModel)
                     MatSpecCell(stringResource(R.string.home_manager_version), systemInfo.managerVersion)
+                    MatSpecCell(stringResource(R.string.home_kernel), systemInfo.kernelVersion)
+                    if (systemInfo.androidVersion.isNotEmpty()) {
+                        MatSpecCell(stringResource(R.string.kac_android_version_label), systemInfo.androidVersion)
+                    }
                 }
-                MatSpecCell(stringResource(R.string.home_kernel), systemInfo.kernelVersion)
             }
 
             Spacer(Modifier.height(14.dp))
@@ -1314,6 +1356,168 @@ private fun MigrationDialogMaterial(
                     }
 
                     else -> Unit
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SupportCardMaterial(
+    onOpenGitHub: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val isDark = isInDarkTheme()
+    val amber = if (isDark) MatAmberDark else MatAmberLight
+
+    Surface(
+        modifier = modifier,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(22.dp),
+        onClick = onOpenGitHub,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 18.dp, vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(amber.copy(alpha = if (isDark) 0.16f else 0.12f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Favorite,
+                    contentDescription = null,
+                    tint = amber,
+                    modifier = Modifier.size(19.dp),
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.kac_support_card_title),
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = stringResource(R.string.kac_support_card_desc),
+                    fontSize = 12.sp,
+                    lineHeight = 16.5.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.kac_support_card_btn),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TelegramChannelCardMaterial(
+    onOpenTelegram: () -> Unit,
+    onOpenAbout: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val isDark = isInDarkTheme()
+    val emerald = if (isDark) MatEmeraldDark else MatEmeraldLight
+
+    Surface(
+        modifier = modifier,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(22.dp),
+        onClick = onOpenTelegram,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 18.dp, vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(emerald.copy(alpha = if (isDark) 0.16f else 0.12f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.Send,
+                    contentDescription = null,
+                    tint = emerald,
+                    modifier = Modifier.size(19.dp),
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.kac_telegram_card_title),
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = stringResource(R.string.kac_telegram_card_desc),
+                    fontSize = 12.sp,
+                    lineHeight = 16.5.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(emerald.copy(alpha = if (isDark) 0.18f else 0.12f))
+                        .clickable(onClick = onOpenTelegram)
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.kac_telegram_card_btn),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = emerald,
+                        maxLines = 1,
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                        .clickable(onClick = onOpenAbout)
+                        .padding(horizontal = 11.dp, vertical = 6.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.kac_about_btn),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                    )
                 }
             }
         }

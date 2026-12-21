@@ -15,6 +15,7 @@ data class SystemInfo(
     val kernelVersion: String,
     val managerVersion: String,
     val deviceModel: String,
+    val androidVersion: String = "",
     val fingerprint: String,
     val selinuxStatus: String,
     val seccompStatus: Int

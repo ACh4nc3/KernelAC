@@ -476,4 +476,14 @@
     <string name="kac_migrate_cancel">取消</string>
     <string name="kac_migrate_running">正在安全转换，请勿关闭应用…</string>
     <string name="kac_migrate_done_reboot">立即重启进入 KernelAC</string>
+    <string name="kac_shield_engine_summary">内核 LKM 隐匿 · Soter 路径隔离 · UID 靶向过滤已生效</string>
+    <string name="kac_shield_engine_summary_inactive">安装 KernelAC 内核并授权后自动激活原生隐匿引擎</string>
+    <string name="kac_android_version_label">系统版本</string>
+    <string name="kac_support_card_title">支持开发</string>
+    <string name="kac_support_card_desc">KernelAC 永久免费开源，欢迎到 GitHub 点亮 Star 或提交反馈</string>
+    <string name="kac_support_card_btn">GitHub ›</string>
+    <string name="kac_telegram_card_title">加入电报频道</string>
+    <string name="kac_telegram_card_desc">前往 @MidzysNest 获取最新内核构建、游戏与环境隐藏配置动态</string>
+    <string name="kac_telegram_card_btn">电报频道 ›</string>
+    <string name="kac_about_btn">关于</string>
 </resources>

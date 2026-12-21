@@ -482,4 +482,14 @@
     <string name="kac_migrate_cancel">Cancel</string>
     <string name="kac_migrate_running">Migrating safely, please do not close…</string>
     <string name="kac_migrate_done_reboot">Reboot into KernelAC</string>
+    <string name="kac_shield_engine_summary">LKM Stealth · Soter Isolation · Targeted UID Filter Active</string>
+    <string name="kac_shield_engine_summary_inactive">Native stealth engine activates once KernelAC kernel is installed</string>
+    <string name="kac_android_version_label">System</string>
+    <string name="kac_support_card_title">Support Development</string>
+    <string name="kac_support_card_desc">KernelAC is free &amp; open-source. Star the repo or share feedback on GitHub.</string>
+    <string name="kac_support_card_btn">GitHub ›</string>
+    <string name="kac_telegram_card_title">Telegram Channel</string>
+    <string name="kac_telegram_card_desc">Join @MidzysNest for latest builds, hiding tips, and updates.</string>
+    <string name="kac_telegram_card_btn">Telegram ›</string>
+    <string name="kac_about_btn">About</string>
 </resources>
