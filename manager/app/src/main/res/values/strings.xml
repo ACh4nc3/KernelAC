@@ -415,4 +415,24 @@
     <string name="kac_section_device">Device &amp; Kernel</string>
     <string name="kac_section_security">Security Runtime</string>
     <string name="kac_colophon">KernelAC · %1$s</string>
+    <string name="kac_hero_sub_active">SELinux 5-path hide ready</string>
+    <string name="kac_hero_sub_install">Tap below to install or patch init_boot</string>
+    <string name="kac_hero_install_btn">Install Kernel</string>
+    <string name="kac_hero_manage">Manage ›</string>
+    <string name="kac_shield_title">Env Shield</string>
+    <string name="kac_shield_all_green">%1$d/%2$d Clear</string>
+    <string name="kac_shield_standby">Standby</string>
+    <string name="kac_detail_chevron">Details ›</string>
+    <string name="kac_chip_selinux">SELinux Hide</string>
+    <string name="kac_chip_tmp">Tmp 0771</string>
+    <string name="kac_chip_mount">Clean Mounts</string>
+    <string name="kac_chip_scene">Scene Guard</string>
+    <string name="kac_chip_a11y">Clean A11y</string>
+    <string name="kac_chip_boot">Boot Guard</string>
+    <string name="kac_overview_title">Runtime Overview</string>
+    <string name="kac_copy">Copy</string>
+    <string name="kac_copied">Copied</string>
+    <string name="kac_shield_sheet_title">Environment Shield Details</string>
+    <string name="kac_shield_recheck">Harden Now</string>
+    <string name="kac_close">Close</string>
 </resources>
