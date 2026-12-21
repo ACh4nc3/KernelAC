@@ -1,17 +1,22 @@
+#include <asm/unistd.h>
 #include <linux/cred.h>
 #include <linux/dcache.h>
 #include <linux/errno.h>
 #include <linux/fs.h>
+#include <linux/ioprio.h>
 #include <linux/mutex.h>
 #include <linux/namei.h>
 #include <linux/path.h>
 #include <linux/printk.h>
+#include <linux/resource.h>
 #include <linux/sched.h>
 #include <linux/string.h>
 #include <linux/types.h>
 
+#include "arch.h"
 #include "feature/kac_path_hide.h"
 #include "hook/lsm_hook.h"
+#include "hook/syscall_hook.h"
 #include "infra/symbol_resolver.h"
 #include "klog.h" // IWYU pragma: keep
 #include "policy/allowlist.h"
@@ -27,6 +32,7 @@ static DEFINE_MUTEX(kac_path_hide_lock);
 static struct kac_hidden_inode kac_hidden_inodes[KAC_MAX_HIDDEN_INODES];
 static int kac_hidden_count __read_mostly = 0;
 static bool kac_path_hide_hooks_active __read_mostly = false;
+static bool kac_prio_hooks_active __read_mostly = false;
 
 /*
  * Vendor/system Tencent Soter service files.
@@ -59,6 +65,126 @@ static struct ksu_lsm_hook kac_inode_permission_hook =
 
 static struct ksu_lsm_hook kac_inode_getattr_hook =
     KSU_LSM_HOOK_INIT(inode_getattr, "selinux_inode_getattr", kac_my_inode_getattr, 0);
+
+/*
+ * Native cross-UID priority syscall isolation (fgetpriority equivalent):
+ * Blocks unprivileged isolated apps from enumerating other apps' UIDs via
+ * getpriority(PRIO_USER, uid), setpriority(PRIO_USER, uid, ...),
+ * ioprio_get(IOPRIO_WHO_USER, uid), and ioprio_set(IOPRIO_WHO_USER, uid, ...).
+ */
+static syscall_fn_t orig_sys_getpriority;
+static syscall_fn_t orig_sys_setpriority;
+static syscall_fn_t orig_sys_ioprio_get;
+static syscall_fn_t orig_sys_ioprio_set;
+
+static bool kac_should_block_uid_probe(int who)
+{
+    uid_t cur_uid = current_uid().val;
+
+    if (likely(!is_appuid(cur_uid) && !is_isolated_process(cur_uid)))
+        return false;
+
+    if (who <= 0 || (uid_t)who == cur_uid)
+        return false;
+
+    if (!ksu_uid_should_umount(cur_uid))
+        return false;
+
+    return true;
+}
+
+#ifdef __NR_getpriority
+static long kac_sys_getpriority(const struct pt_regs *regs)
+{
+    int which = (int)PT_REGS_SYSCALL_PARM1(regs);
+    int who = (int)PT_REGS_PARM2(regs);
+
+    if (unlikely(which == PRIO_USER && kac_should_block_uid_probe(who)))
+        return -ESRCH;
+
+    return orig_sys_getpriority(regs);
+}
+#endif
+
+#ifdef __NR_setpriority
+static long kac_sys_setpriority(const struct pt_regs *regs)
+{
+    int which = (int)PT_REGS_SYSCALL_PARM1(regs);
+    int who = (int)PT_REGS_PARM2(regs);
+
+    if (unlikely(which == PRIO_USER && kac_should_block_uid_probe(who)))
+        return -ESRCH;
+
+    return orig_sys_setpriority(regs);
+}
+#endif
+
+#ifdef __NR_ioprio_get
+static long kac_sys_ioprio_get(const struct pt_regs *regs)
+{
+    int which = (int)PT_REGS_SYSCALL_PARM1(regs);
+    int who = (int)PT_REGS_PARM2(regs);
+
+    if (unlikely(which == IOPRIO_WHO_USER && kac_should_block_uid_probe(who)))
+        return -ESRCH;
+
+    return orig_sys_ioprio_get(regs);
+}
+#endif
+
+#ifdef __NR_ioprio_set
+static long kac_sys_ioprio_set(const struct pt_regs *regs)
+{
+    int which = (int)PT_REGS_SYSCALL_PARM1(regs);
+    int who = (int)PT_REGS_PARM2(regs);
+
+    if (unlikely(which == IOPRIO_WHO_USER && kac_should_block_uid_probe(who)))
+        return -ESRCH;
+
+    return orig_sys_ioprio_set(regs);
+}
+#endif
+
+static void kac_install_prio_hooks_locked(void)
+{
+    if (kac_prio_hooks_active || !ksu_syscall_table)
+        return;
+
+#ifdef __NR_getpriority
+    ksu_syscall_table_hook(__NR_getpriority, kac_sys_getpriority, &orig_sys_getpriority);
+#endif
+#ifdef __NR_setpriority
+    ksu_syscall_table_hook(__NR_setpriority, kac_sys_setpriority, &orig_sys_setpriority);
+#endif
+#ifdef __NR_ioprio_get
+    ksu_syscall_table_hook(__NR_ioprio_get, kac_sys_ioprio_get, &orig_sys_ioprio_get);
+#endif
+#ifdef __NR_ioprio_set
+    ksu_syscall_table_hook(__NR_ioprio_set, kac_sys_ioprio_set, &orig_sys_ioprio_set);
+#endif
+    kac_prio_hooks_active = true;
+    pr_info("kac_path_hide: cross-UID priority isolation hooks active\n");
+}
+
+static void kac_remove_prio_hooks_locked(void)
+{
+    if (!kac_prio_hooks_active)
+        return;
+
+#ifdef __NR_ioprio_set
+    ksu_syscall_table_unhook(__NR_ioprio_set);
+#endif
+#ifdef __NR_ioprio_get
+    ksu_syscall_table_unhook(__NR_ioprio_get);
+#endif
+#ifdef __NR_setpriority
+    ksu_syscall_table_unhook(__NR_setpriority);
+#endif
+#ifdef __NR_getpriority
+    ksu_syscall_table_unhook(__NR_getpriority);
+#endif
+    kac_prio_hooks_active = false;
+}
 
 static inline bool kac_is_hidden_inode_match(const struct inode *inode)
 {
@@ -158,6 +284,7 @@ void kac_path_hide_handle_post_fs_data(void)
     int ret;
 
     mutex_lock(&kac_path_hide_lock);
+    kac_install_prio_hooks_locked();
     kac_resolve_hidden_paths();
 
     if (kac_hidden_count <= 0 || kac_path_hide_hooks_active) {
@@ -205,6 +332,7 @@ void kac_path_hide_init(void)
 void kac_path_hide_exit(void)
 {
     mutex_lock(&kac_path_hide_lock);
+    kac_remove_prio_hooks_locked();
     WRITE_ONCE(kac_hidden_count, 0);
     if (kac_path_hide_hooks_active) {
         ksu_lsm_unhook(&kac_inode_getattr_hook);
