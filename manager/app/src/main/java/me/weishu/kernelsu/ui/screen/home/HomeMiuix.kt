@@ -302,6 +302,13 @@ private fun WarningCardsSection(
     if (state.showRootWarning) {
         WarningCard(stringResource(id = R.string.grant_root_failed))
     }
+    if (state.envReport.hasRoot && state.envReport.suiteMissingCoreCount > 0) {
+        WarningCard(
+            message = stringResource(R.string.kac_home_suite_init_prompt, state.envReport.suiteMissingCoreCount),
+            level = WarningLevel.Notice,
+            onClick = actions.onOpenShieldScope,
+        )
+    }
 }
 
 @Composable

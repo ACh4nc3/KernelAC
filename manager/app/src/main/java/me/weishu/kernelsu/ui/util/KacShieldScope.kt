@@ -154,6 +154,21 @@ object KacShieldScope {
         return out.trim().toIntOrNull() ?: 0
     }
 
+    /**
+     * Ensures every currently shielded non-payment app has Soter + io.kac.core isolation
+     * applied inside HMA-OSS (if HMA-OSS is installed on the device).
+     */
+    fun syncAllShieldedSoterHmaIfPresent() {
+        val pkgs = loadShieldedPackages()
+        for (pkg in pkgs) {
+            try {
+                syncHmaScopeIfPresent(pkg, true)
+                syncTrickyStoreTargetIfPresent(pkg, true)
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
     fun setAppShielded(packageName: String, uid: Int, enabled: Boolean): Boolean {
         val current = loadShieldedPackages().toMutableSet()
         if (enabled) {

@@ -456,4 +456,14 @@
     <string name="kac_shield_filter_system">系统应用</string>
     <string name="kac_shield_badge_on">护盾生效</string>
     <string name="kac_shield_empty">未找到匹配的应用</string>
+    <string name="kac_suite_title">云端护盾套件 &amp; Keybox</string>
+    <string name="kac_suite_ready">套件就绪 %1$d/%2$d</string>
+    <string name="kac_suite_init_btn">一键云端初始化</string>
+    <string name="kac_suite_tune_btn">一键校准配置</string>
+    <string name="kac_suite_working">处理中…</string>
+    <string name="kac_suite_reboot_now">立即重启</string>
+    <string name="kac_keybox_ready">Keybox 已就绪 · %1$d KB</string>
+    <string name="kac_keybox_missing">尚未导入 Keybox（点击右侧导入三绿密钥）</string>
+    <string name="kac_keybox_import">导入 Keybox</string>
+    <string name="kac_home_suite_init_prompt">检测到护盾核心套件尚未初始化（缺 %1$d 项），点击前往「应用护盾」一键云端部署</string>
 </resources>

@@ -1,6 +1,8 @@
 package me.weishu.kernelsu.ui.viewmodel
 
+import android.content.Context
 import android.content.pm.ApplicationInfo
+import android.net.Uri
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -15,6 +17,9 @@ import kotlinx.coroutines.withContext
 import me.weishu.kernelsu.BuildConfig
 import me.weishu.kernelsu.data.model.AppInfo
 import me.weishu.kernelsu.ui.util.KacShieldScope
+import me.weishu.kernelsu.ui.util.KacSuiteComponentId
+import me.weishu.kernelsu.ui.util.KacSuiteManager
+import me.weishu.kernelsu.ui.util.KacSuiteReport
 import me.weishu.kernelsu.ui.util.ShieldEngineStatus
 import me.weishu.kernelsu.ui.util.rootAvailable
 import java.text.Collator
@@ -36,6 +41,10 @@ data class ShieldAppItem(
 data class ShieldScopeUiState(
     val isLoading: Boolean = true,
     val engineStatus: ShieldEngineStatus = ShieldEngineStatus(),
+    val suiteReport: KacSuiteReport = KacSuiteReport(),
+    val isSuiteBusy: Boolean = false,
+    val suiteStatusMessage: String? = null,
+    val suiteNeedsReboot: Boolean = false,
     val allApps: List<ShieldAppItem> = emptyList(),
     val visibleApps: List<ShieldAppItem> = emptyList(),
     val shieldedPackages: Set<String> = emptySet(),
@@ -65,6 +74,7 @@ class ShieldScopeViewModel : ViewModel() {
             val result = withContext(Dispatchers.IO) {
                 val hasRoot = rootAvailable()
                 val status = KacShieldScope.getEngineStatus(hasRoot)
+                val suite = KacSuiteManager.inspect(hasRoot)
                 val shielded = if (hasRoot) KacShieldScope.loadShieldedPackages() else emptySet()
                 val appsResult = SuperUserViewModel.loadApps(useCache = useCache)
                 val rawApps = appsResult.getOrNull()?.suApps.orEmpty()
@@ -84,13 +94,19 @@ class ShieldScopeViewModel : ViewModel() {
                         )
                     }
                     .toList()
-                Triple(status, shielded, items)
+                arrayOf(status, suite, shielded, items)
             }
-            val (status, shielded, items) = result
+            val status = result[0] as ShieldEngineStatus
+            val suite = result[1] as KacSuiteReport
+            @Suppress("UNCHECKED_CAST")
+            val shielded = result[2] as Set<String>
+            @Suppress("UNCHECKED_CAST")
+            val items = result[3] as List<ShieldAppItem>
             _uiState.update { state ->
                 val updated = state.copy(
                     isLoading = false,
                     engineStatus = status,
+                    suiteReport = suite,
                     allApps = items,
                     shieldedPackages = shielded,
                 )
@@ -125,7 +141,6 @@ class ShieldScopeViewModel : ViewModel() {
         val pkg = item.app.packageName
         val uid = item.app.uid
 
-        // Optimistic UI update so switches feel instant and 120fps responsive
         _uiState.update { state ->
             val newShielded = if (targetEnabled) {
                 state.shieldedPackages + pkg
@@ -142,7 +157,6 @@ class ShieldScopeViewModel : ViewModel() {
         viewModelScope.launch(Dispatchers.IO) {
             val ok = KacShieldScope.setAppShielded(pkg, uid, targetEnabled)
             if (!ok) {
-                // Roll back on failure
                 val actual = KacShieldScope.loadShieldedPackages()
                 _uiState.update { state ->
                     val revertedAll = state.allApps.map {
@@ -163,6 +177,108 @@ class ShieldScopeViewModel : ViewModel() {
             KacShieldScope.setNativeStealthEnabled(enabled)
             val refreshed = KacShieldScope.getEngineStatus(rootAvailable())
             _uiState.update { it.copy(engineStatus = refreshed) }
+        }
+    }
+
+    fun initializeCloudSuite() {
+        if (_uiState.value.isSuiteBusy) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSuiteBusy = true, suiteStatusMessage = "正在检查云端护盾套件…") }
+            val result = withContext(Dispatchers.IO) {
+                KacSuiteManager.initializeSuite(includeOptional = true) { msg ->
+                    _uiState.update { it.copy(suiteStatusMessage = msg) }
+                }
+            }
+            val refreshedSuite = withContext(Dispatchers.IO) { KacSuiteManager.inspect(rootAvailable()) }
+            val refreshedEngine = withContext(Dispatchers.IO) { KacShieldScope.getEngineStatus(rootAvailable()) }
+            val (msg, reboot) = result.fold(
+                onSuccess = { (count, needsReboot) ->
+                    if (count > 0) {
+                        "已部署 $count 项组件并自动校准配置，请重启生效" to needsReboot
+                    } else {
+                        "全部护盾套件已完成一键校准" to false
+                    }
+                },
+                onFailure = { e ->
+                    "初始化失败：${e.message ?: "请检查网络"}" to false
+                }
+            )
+            _uiState.update {
+                it.copy(
+                    isSuiteBusy = false,
+                    suiteReport = refreshedSuite,
+                    engineStatus = refreshedEngine,
+                    suiteStatusMessage = msg,
+                    suiteNeedsReboot = it.suiteNeedsReboot || reboot,
+                )
+            }
+        }
+    }
+
+    fun installSingleComponent(component: KacSuiteComponentId) {
+        if (_uiState.value.isSuiteBusy) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSuiteBusy = true, suiteStatusMessage = "准备部署 ${component.displayName}…") }
+            val result = withContext(Dispatchers.IO) {
+                KacSuiteManager.installOrEnableComponent(component) { msg ->
+                    _uiState.update { it.copy(suiteStatusMessage = msg) }
+                }
+            }
+            val refreshedSuite = withContext(Dispatchers.IO) { KacSuiteManager.inspect(rootAvailable()) }
+            val refreshedEngine = withContext(Dispatchers.IO) { KacShieldScope.getEngineStatus(rootAvailable()) }
+            val (msg, reboot) = result.fold(
+                onSuccess = { "${component.displayName} 已部署并自动调优，重启后生效" to true },
+                onFailure = { e -> "${component.displayName} 部署失败：${e.message ?: "请检查网络"}" to false }
+            )
+            _uiState.update {
+                it.copy(
+                    isSuiteBusy = false,
+                    suiteReport = refreshedSuite,
+                    engineStatus = refreshedEngine,
+                    suiteStatusMessage = msg,
+                    suiteNeedsReboot = it.suiteNeedsReboot || reboot,
+                )
+            }
+        }
+    }
+
+    fun autoTuneSuite() {
+        if (_uiState.value.isSuiteBusy) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSuiteBusy = true, suiteStatusMessage = "正在校准 Zygisk / AlwaysStrong / HMA 配置…") }
+            val ok = withContext(Dispatchers.IO) { KacSuiteManager.autoTuneSuite() }
+            val refreshedSuite = withContext(Dispatchers.IO) { KacSuiteManager.inspect(rootAvailable()) }
+            val refreshedEngine = withContext(Dispatchers.IO) { KacShieldScope.getEngineStatus(rootAvailable()) }
+            _uiState.update {
+                it.copy(
+                    isSuiteBusy = false,
+                    suiteReport = refreshedSuite,
+                    engineStatus = refreshedEngine,
+                    suiteStatusMessage = if (ok) "全部护盾配置已完成零异常校准" else "校准遇到部分异常",
+                )
+            }
+            delay(3_000L)
+            _uiState.update { it.copy(suiteStatusMessage = null) }
+        }
+    }
+
+    fun importKeybox(context: Context, uri: Uri) {
+        if (_uiState.value.isSuiteBusy) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSuiteBusy = true, suiteStatusMessage = "正在校验并导入 Keybox…") }
+            val result = withContext(Dispatchers.IO) { KacSuiteManager.importKeybox(context, uri) }
+            val refreshedSuite = withContext(Dispatchers.IO) { KacSuiteManager.inspect(rootAvailable()) }
+            val msg = result.fold(
+                onSuccess = { bytes -> "Keybox 导入成功 (${bytes / 1024} KB)，已自动备份旧密钥" },
+                onFailure = { e -> "导入失败：${e.message ?: "格式无效"}" }
+            )
+            _uiState.update {
+                it.copy(
+                    isSuiteBusy = false,
+                    suiteReport = refreshedSuite,
+                    suiteStatusMessage = msg,
+                )
+            }
         }
     }
 

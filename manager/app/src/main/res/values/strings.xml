@@ -462,4 +462,14 @@
     <string name="kac_shield_filter_system">System</string>
     <string name="kac_shield_badge_on">Shielded</string>
     <string name="kac_shield_empty">No matching apps</string>
+    <string name="kac_suite_title">Cloud Shield Suite &amp; Keybox</string>
+    <string name="kac_suite_ready">Ready %1$d/%2$d</string>
+    <string name="kac_suite_init_btn">Cloud Init Suite</string>
+    <string name="kac_suite_tune_btn">Auto-Tune All</string>
+    <string name="kac_suite_working">Working…</string>
+    <string name="kac_suite_reboot_now">Reboot Now</string>
+    <string name="kac_keybox_ready">Keybox ready · %1$d KB</string>
+    <string name="kac_keybox_missing">Keybox missing (tap Import to load keybox.xml)</string>
+    <string name="kac_keybox_import">Import Keybox</string>
+    <string name="kac_home_suite_init_prompt">Shield core suite not initialized (%1$d missing). Tap to open App Shield for 1-tap cloud setup.</string>
 </resources>

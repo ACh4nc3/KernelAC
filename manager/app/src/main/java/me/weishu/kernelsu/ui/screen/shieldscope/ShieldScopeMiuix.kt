@@ -263,6 +263,18 @@ fun ShieldScopeScreenMiuix(
                     }
                 }
 
+                // 1.5. Cloud Shield Suite Auto-Initializer & Keybox Card
+                item(key = "cloud_suite") {
+                    CloudSuiteCardMiuix(
+                        state = state,
+                        actions = actions,
+                        cardBg = cardBg,
+                        fieldBg = fieldBg,
+                        emerald = emerald,
+                        isDark = isDark,
+                    )
+                }
+
                 // 2. Search & Filter Strip
                 item(key = "search_filter") {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -382,6 +394,209 @@ fun ShieldScopeScreenMiuix(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CloudSuiteCardMiuix(
+    state: ShieldScopeUiState,
+    actions: ShieldScopeActions,
+    cardBg: Color,
+    fieldBg: Color,
+    emerald: Color,
+    isDark: Boolean,
+) {
+    val suite = state.suiteReport
+    val amber = ShieldAmberDark
+    val statusBg = when {
+        !suite.hasRoot -> fieldBg
+        suite.allCoreReady -> emerald.copy(alpha = if (isDark) 0.18f else 0.12f)
+        else -> amber.copy(alpha = if (isDark) 0.18f else 0.12f)
+    }
+    val statusFg = when {
+        !suite.hasRoot -> colorScheme.onSurfaceVariantSummary
+        suite.allCoreReady -> emerald
+        else -> amber
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = 20.dp,
+        colors = CardDefaults.defaultColors(color = cardBg, contentColor = colorScheme.onSurface),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.kac_suite_title),
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colorScheme.onSurface,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(statusBg)
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                    ) {
+                        Text(
+                            text = if (suite.allReady) {
+                                stringResource(R.string.kac_suite_ready, suite.activeCount, suite.totalCount)
+                            } else {
+                                "${suite.activeCount}/${suite.totalCount}"
+                            },
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = statusFg,
+                        )
+                    }
+                }
+
+                if (suite.hasRoot) {
+                    val primaryText = when {
+                        state.isSuiteBusy -> stringResource(R.string.kac_suite_working)
+                        !suite.allReady -> stringResource(R.string.kac_suite_init_btn)
+                        else -> stringResource(R.string.kac_suite_tune_btn)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(if (!suite.allReady) emerald else emerald.copy(alpha = if (isDark) 0.18f else 0.12f))
+                            .clickable(
+                                enabled = !state.isSuiteBusy,
+                                onClick = if (!suite.allReady) actions.onInitializeSuite else actions.onAutoTuneSuite,
+                            )
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                    ) {
+                        Text(
+                            text = primaryText,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = if (!suite.allReady) Color(0xFF111114) else emerald,
+                        )
+                    }
+                }
+            }
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                suite.components.forEach { comp ->
+                    val dot = when {
+                        !suite.hasRoot -> colorScheme.onSurfaceVariantSummary.copy(alpha = 0.35f)
+                        comp.active -> emerald
+                        else -> amber
+                    }
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(fieldBg)
+                            .clickable(
+                                enabled = suite.hasRoot && !state.isSuiteBusy && !comp.active,
+                                onClick = { actions.onInstallComponent(comp.component) },
+                            )
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.5.dp)
+                                .clip(CircleShape)
+                                .background(dot)
+                        )
+                        Text(
+                            text = if (comp.active) {
+                                comp.component.displayName
+                            } else if (comp.installed) {
+                                "${comp.component.displayName} · 未启用"
+                            } else {
+                                "${comp.component.displayName} · 安装"
+                            },
+                            fontSize = 11.5.sp,
+                            color = colorScheme.onSurface,
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                val kbText = if (suite.keyboxExists) {
+                    stringResource(R.string.kac_keybox_ready, (suite.keyboxSizeBytes / 1024L).coerceAtLeast(1L))
+                } else {
+                    stringResource(R.string.kac_keybox_missing)
+                }
+                Text(
+                    text = kbText,
+                    fontSize = 12.sp,
+                    color = if (suite.keyboxExists) colorScheme.onSurfaceVariantSummary else amber,
+                    modifier = Modifier.weight(1f).padding(end = 8.dp),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (state.suiteNeedsReboot) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(amber.copy(alpha = if (isDark) 0.22f else 0.16f))
+                                .clickable(onClick = actions.onRebootDevice)
+                                .padding(horizontal = 11.dp, vertical = 5.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.kac_suite_reboot_now),
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = amber,
+                            )
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(fieldBg)
+                            .clickable(
+                                enabled = suite.hasRoot && !state.isSuiteBusy,
+                                onClick = actions.onImportKeybox,
+                            )
+                            .padding(horizontal = 11.dp, vertical = 5.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.kac_keybox_import),
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = colorScheme.onSurface,
+                        )
+                    }
+                }
+            }
+
+            if (!state.suiteStatusMessage.isNullOrEmpty()) {
+                Text(
+                    text = state.suiteStatusMessage,
+                    fontSize = 11.5.sp,
+                    color = emerald,
+                )
             }
         }
     }

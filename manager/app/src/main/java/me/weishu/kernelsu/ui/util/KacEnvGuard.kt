@@ -17,6 +17,7 @@ data class KacEnvReport(
     val accessibilityClean: Boolean = false,
     val bootGuardInstalled: Boolean = false,
     val protectedAppCount: Int = 0,
+    val suiteMissingCoreCount: Int = 0,
 ) {
     val totalChecks: Int get() = 6
 
@@ -234,6 +235,13 @@ fi
             echo "A11Y=${'$'}(settings get secure enabled_accessibility_services 2>/dev/null)"
             echo "BOOT=${'$'}([ ! -f ${KacShieldScope.STEALTH_DISABLED_PATH} ] || [ -f $GUARD_SCRIPT_PATH ] || [ -f $LEGACY_SCRIPT_PATH ] && echo 1 || echo 0)"
             echo "SHIELD_CNT=${'$'}([ -f ${KacShieldScope.SHIELD_APPS_PATH} ] && grep -cve '^\s*$' ${KacShieldScope.SHIELD_APPS_PATH} 2>/dev/null || echo 0)"
+            MISSING=0
+            for m in zygisksu tricky_store hma_oss_zygisk; do
+              if [ ! -d "/data/adb/modules/${'$'}m" ] || [ -f "/data/adb/modules/${'$'}m/disable" ] || [ -f "/data/adb/modules/${'$'}m/remove" ]; then
+                MISSING=${'$'}((MISSING + 1))
+              fi
+            done
+            echo "SUITE_MISS=${'$'}MISSING"
         """.trimIndent()
 
         val result = runCatching {
@@ -260,6 +268,7 @@ fi
         val a11yClean = a11yRaw.isEmpty() || a11yRaw == "null"
         val bootInstalled = map["BOOT"] == "1"
         val protectedCount = map["SHIELD_CNT"]?.toIntOrNull() ?: 0
+        val suiteMissingCore = map["SUITE_MISS"]?.toIntOrNull() ?: 0
 
         return KacEnvReport(
             hasRoot = true,
@@ -273,6 +282,7 @@ fi
             accessibilityClean = a11yClean,
             bootGuardInstalled = bootInstalled,
             protectedAppCount = protectedCount,
+            suiteMissingCoreCount = suiteMissingCore,
         )
     }
 
