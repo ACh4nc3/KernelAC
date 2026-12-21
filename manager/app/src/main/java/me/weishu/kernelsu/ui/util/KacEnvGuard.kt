@@ -49,6 +49,18 @@ object KacEnvGuard {
 #!/system/bin/sh
 # KernelAC (KAC) built-in environment guard
 
+isolate_scene_netns() {
+  SCENE_BIN=/data/data/com.omarea.vtools/files/scene-daemon
+  [ -x "${'$'}SCENE_BIN" ] || return 0
+  # If scene-daemon is listening in host netns (8765/8788), restart it in an isolated Linux netns
+  if ss -lnt 2>/dev/null | grep -qE ':(8765|8788)\b'; then
+    killall scene-daemon 2>/dev/null || true
+    sleep 0.4
+    nohup unshare -n /system/bin/sh -c "ip link set lo up; exec ${'$'}SCENE_BIN" >/dev/null 2>&1 < /dev/null &
+    sleep 1
+  fi
+}
+
 apply_firewall() {
   SCENE_UID=${'$'}(stat -c '%u' /data/data/com.omarea.vtools 2>/dev/null)
   [ -z "${'$'}SCENE_UID" ] && return 0
@@ -92,6 +104,7 @@ cleanup_artifacts() {
 
 if [ "${'$'}1" = "--now" ]; then
   patch_scene_powercfg
+  isolate_scene_netns
   apply_firewall
   cleanup_artifacts
   exit 0
@@ -100,12 +113,14 @@ fi
 while [ "${'$'}(getprop sys.boot_completed)" != "1" ]; do sleep 2; done
 
 patch_scene_powercfg
+isolate_scene_netns
 apply_firewall
 cleanup_artifacts
 
 for _ in 1 2 3 4 5; do
   sleep 15
   patch_scene_powercfg
+  isolate_scene_netns
   cleanup_artifacts
 done
 
@@ -159,7 +174,7 @@ fi
             echo "LEFTOVER=${'$'}([ -e /data/local/tmp/input_devices ] || [ -e /cache/USER-NAME ] && echo 1 || echo 0)"
             echo "MOUNT=${'$'}(grep -qE '/dev/scene|/proc/game_opt' /proc/mounts 2>/dev/null && echo 1 || echo 0)"
             echo "SCENE=${'$'}([ -d /data/data/com.omarea.vtools ] && echo 1 || echo 0)"
-            echo "IPT=${'$'}(iptables -S OUTPUT 2>/dev/null | grep -qE 'KAC_PORT_GUARD|SCENE_PORT_GUARD' && echo 1 || echo 0)"
+            echo "IPT=${'$'}( (! ss -lnt 2>/dev/null | grep -qE ':(8765|8788)\b' ) || iptables -S OUTPUT 2>/dev/null | grep -qE 'KAC_PORT_GUARD|SCENE_PORT_GUARD' && echo 1 || echo 0)"
             echo "A11Y=${'$'}(settings get secure enabled_accessibility_services 2>/dev/null)"
             echo "BOOT=${'$'}([ -f $GUARD_SCRIPT_PATH ] || [ -f $LEGACY_SCRIPT_PATH ] && echo 1 || echo 0)"
         """.trimIndent()

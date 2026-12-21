@@ -10,8 +10,10 @@ __pycache__
 /repack-config.json
 /userspace/ksud/.lkm_image_bootstrap.o
 
-# KernelAC local signing keys & build outputs (never commit)
+# KernelAC local signing keys, boot backups & build outputs (never commit)
 .signing/
 /out/
 out/
+/backups/
+backups/
 
