@@ -185,6 +185,7 @@ fun HomePagerMaterial(
                                 envReport = state.envReport,
                                 columns = 3,
                                 onOpenDetail = { showShieldDetail = true },
+                                onOpenShieldScope = actions.onOpenShieldScope,
                                 modifier = Modifier
                                     .weight(7f)
                                     .fillMaxHeight(),
@@ -221,6 +222,7 @@ fun HomePagerMaterial(
                             envReport = state.envReport,
                             columns = if (isPortraitTablet) 3 else 2,
                             onOpenDetail = { showShieldDetail = true },
+                            onOpenShieldScope = actions.onOpenShieldScope,
                             modifier = Modifier.fillMaxWidth(),
                         )
                         RuntimeOverviewMaterial(
@@ -262,6 +264,10 @@ fun HomePagerMaterial(
             envReport = state.envReport,
             shieldActionState = state.shieldActionState,
             onRunShieldClick = actions.onRunShieldClick,
+            onOpenShieldScope = {
+                showShieldDetail = false
+                actions.onOpenShieldScope()
+            },
             onDismiss = { showShieldDetail = false },
         )
     }
@@ -525,6 +531,7 @@ private fun ShieldSummaryMaterial(
     envReport: KacEnvReport,
     columns: Int,
     onOpenDetail: () -> Unit,
+    onOpenShieldScope: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val isDark = isInDarkTheme()
@@ -550,10 +557,10 @@ private fun ShieldSummaryMaterial(
 
     val chips = listOf(
         stringResource(R.string.kac_chip_selinux) to envReport.selinuxHideActive,
+        stringResource(R.string.kac_chip_vb) to envReport.verifiedBootPropsOk,
         stringResource(R.string.kac_chip_tmp) to envReport.tmpDirPermOk,
         stringResource(R.string.kac_chip_mount) to envReport.mountDriftClean,
         stringResource(R.string.kac_chip_scene) to envReport.portGuardActive,
-        stringResource(R.string.kac_chip_a11y) to envReport.accessibilityClean,
         stringResource(R.string.kac_chip_boot) to envReport.bootGuardInstalled,
     )
 
@@ -597,11 +604,25 @@ private fun ShieldSummaryMaterial(
                         )
                     }
                 }
-                Text(
-                    text = stringResource(R.string.kac_detail_chevron),
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(emerald.copy(alpha = if (isDark) 0.16f else 0.11f))
+                        .clickable(onClick = onOpenShieldScope)
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        text = if (envReport.protectedAppCount > 0) {
+                            stringResource(R.string.kac_shield_scope_pill_count, envReport.protectedAppCount)
+                        } else {
+                            stringResource(R.string.kac_shield_scope_pill)
+                        },
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = emerald,
+                        maxLines = 1,
+                    )
+                }
             }
 
             Spacer(Modifier.height(14.dp))
@@ -865,6 +886,7 @@ private fun ShieldDetailDialogMaterial(
     envReport: KacEnvReport,
     shieldActionState: ShieldActionState,
     onRunShieldClick: () -> Unit,
+    onOpenShieldScope: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val isDark = isInDarkTheme()
@@ -880,7 +902,7 @@ private fun ShieldDetailDialogMaterial(
         Triple(stringResource(R.string.kac_check_tmp_perm), if (envReport.tmpDirPermOk) stringResource(R.string.kac_check_tmp_perm_ok) else stringResource(R.string.kac_check_tmp_perm_warn, envReport.tmpDirPerm.ifEmpty { "—" }), envReport.tmpDirPermOk),
         Triple(stringResource(R.string.kac_check_mount_drift), if (envReport.mountDriftClean) stringResource(R.string.kac_check_mount_drift_ok) else stringResource(R.string.kac_check_mount_drift_warn), envReport.mountDriftClean),
         Triple(stringResource(R.string.kac_check_port_guard), if (!envReport.sceneInstalled && envReport.hasRoot) stringResource(R.string.kac_check_port_guard_na) else if (envReport.portGuardActive) stringResource(R.string.kac_check_port_guard_ok) else stringResource(R.string.kac_check_port_guard_warn), envReport.portGuardActive),
-        Triple(stringResource(R.string.kac_check_accessibility), if (envReport.accessibilityClean) stringResource(R.string.kac_check_accessibility_ok) else stringResource(R.string.kac_check_accessibility_warn), envReport.accessibilityClean),
+        Triple(stringResource(R.string.kac_check_vb_props), if (envReport.verifiedBootPropsOk) stringResource(R.string.kac_check_vb_props_ok) else stringResource(R.string.kac_check_vb_props_warn), envReport.verifiedBootPropsOk),
         Triple(stringResource(R.string.kac_check_boot_guard), if (envReport.bootGuardInstalled) stringResource(R.string.kac_check_boot_guard_ok) else stringResource(R.string.kac_check_boot_guard_warn), envReport.bootGuardInstalled),
     )
 
@@ -938,16 +960,37 @@ private fun ShieldDetailDialogMaterial(
                     }
                 }
                 Spacer(Modifier.height(12.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                        .clickable(onClick = onDismiss)
-                        .padding(vertical = 10.dp),
-                    contentAlignment = Alignment.Center,
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Text(stringResource(R.string.kac_close), fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(emerald.copy(alpha = if (isDark) 0.18f else 0.12f))
+                            .clickable(onClick = onOpenShieldScope)
+                            .padding(vertical = 10.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.kac_shield_scope_title),
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = emerald,
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                            .clickable(onClick = onDismiss)
+                            .padding(vertical = 10.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(stringResource(R.string.kac_close), fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+                    }
                 }
             }
         }

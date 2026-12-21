@@ -8,6 +8,7 @@ import me.weishu.kernelsu.Natives
 data class KacEnvReport(
     val hasRoot: Boolean = false,
     val selinuxHideActive: Boolean = false,
+    val verifiedBootPropsOk: Boolean = false,
     val tmpDirPerm: String = "",
     val tmpDirPermOk: Boolean = false,
     val mountDriftClean: Boolean = false,
@@ -15,16 +16,17 @@ data class KacEnvReport(
     val portGuardActive: Boolean = false,
     val accessibilityClean: Boolean = false,
     val bootGuardInstalled: Boolean = false,
+    val protectedAppCount: Int = 0,
 ) {
     val totalChecks: Int get() = 6
 
     val passedChecks: Int
         get() = listOf(
             selinuxHideActive,
+            verifiedBootPropsOk,
             tmpDirPermOk,
             mountDriftClean,
             portGuardActive,
-            accessibilityClean,
             bootGuardInstalled,
         ).count { it }
 
@@ -35,11 +37,12 @@ data class KacEnvReport(
 /**
  * Built-in KernelAC (KAC) Environment Shield & Audit Engine.
  * Handles genuine environment hygiene without hooking or spoofing any detector app:
- * - Verifies KernelAC 5-path SELinux setprocattr side-channel hiding
+ * - Verifies KernelAC 5-path SELinux setprocattr side-channel hiding & AVC dontaudit silence
+ * - Verifies zero-module Verified Boot & bootloader property alignment via native ksud resetprop
  * - Restores stock /data/local/tmp permissions (0771) and cleans startup leftovers
  * - Prevents runtime bind-mount drift on /proc/game_opt and /dev/scene
- * - Isolates local Scene daemon ports (8765/8788) via Netfilter UID owner matching
- * - Audits accessibility service hygiene and boot persistence
+ * - Isolates local Scene daemon ports (8765/8788) in a dedicated Linux network namespace
+ * - Audits native zero-module boot persistence and per-app shield count
  */
 object KacEnvGuard {
     private const val GUARD_SCRIPT_PATH = "/data/adb/service.d/kac_env_guard.sh"
@@ -54,6 +57,29 @@ apply_selinux_dontaudit() {
     /data/adb/ksud sepolicy patch "dontaudit domain ksu * *" >/dev/null 2>&1 || true
     /data/adb/ksud sepolicy patch "dontaudit domain ksu_file * *" >/dev/null 2>&1 || true
   fi
+}
+
+align_verified_boot_props() {
+  [ -x /data/adb/ksud ] || return 0
+  for pair in \
+    "ro.boot.verifiedbootstate=green" \
+    "vendor.boot.verifiedbootstate=green" \
+    "ro.boot.flash.locked=1" \
+    "ro.boot.vbmeta.device_state=locked" \
+    "ro.boot.veritymode=enforcing" \
+    "ro.boot.warranty_bit=0" \
+    "ro.warranty_bit=0" \
+    "sys.oem_unlock_allowed=0" \
+    "ro.debuggable=0" \
+    "ro.secure=1"
+  do
+    k=${'$'}{pair%%=*}
+    v=${'$'}{pair#*=}
+    cur=${'$'}(getprop "${'$'}k" 2>/dev/null)
+    if [ -n "${'$'}cur" ] && [ "${'$'}cur" != "${'$'}v" ]; then
+      /data/adb/ksud resetprop -n "${'$'}k" "${'$'}v" >/dev/null 2>&1 || true
+    fi
+  done
 }
 
 isolate_scene_netns() {
@@ -110,6 +136,7 @@ cleanup_artifacts() {
 }
 
 if [ "${'$'}1" = "--now" ]; then
+  align_verified_boot_props
   apply_selinux_dontaudit
   patch_scene_powercfg
   isolate_scene_netns
@@ -120,6 +147,7 @@ fi
 
 while [ "${'$'}(getprop sys.boot_completed)" != "1" ]; do sleep 2; done
 
+align_verified_boot_props
 apply_selinux_dontaudit
 patch_scene_powercfg
 isolate_scene_netns
@@ -139,7 +167,10 @@ fi
 """.trimIndent()
 
     fun isEnabled(): Boolean {
-        val out = ShellUtils.fastCmd(KsuCli.SHELL, "[ -f $GUARD_SCRIPT_PATH ] && echo 1 || echo 0")
+        val out = ShellUtils.fastCmd(
+            KsuCli.SHELL,
+            "([ ! -f ${KacShieldScope.STEALTH_DISABLED_PATH} ] || [ -f $GUARD_SCRIPT_PATH ]) && echo 1 || echo 0"
+        )
         return out.trim() == "1"
     }
 
@@ -149,7 +180,8 @@ fi
             android.util.Base64.NO_WRAP
         )
         val cmd = """
-            mkdir -p /data/adb/service.d &&
+            mkdir -p ${KacShieldScope.KAC_DIR} /data/adb/service.d &&
+            rm -f ${KacShieldScope.STEALTH_DISABLED_PATH} &&
             echo '$b64' | base64 -d > $GUARD_SCRIPT_PATH &&
             chmod 755 $GUARD_SCRIPT_PATH &&
             sh $GUARD_SCRIPT_PATH --now
@@ -159,6 +191,8 @@ fi
 
     fun disable(): Boolean {
         val cmd = """
+            mkdir -p ${KacShieldScope.KAC_DIR} &&
+            touch ${KacShieldScope.STEALTH_DISABLED_PATH} &&
             rm -f $GUARD_SCRIPT_PATH
             for IPT in iptables ip6tables; do
               ${'$'}IPT -D OUTPUT -p tcp -m multiport --dports 8765,8788 -j KAC_PORT_GUARD 2>/dev/null || true
@@ -179,13 +213,16 @@ fi
         }.getOrDefault(false)
 
         val script = """
+            echo "VBS=${'$'}(getprop ro.boot.verifiedbootstate 2>/dev/null)"
+            echo "LOCK=${'$'}(getprop ro.boot.flash.locked 2>/dev/null)"
             echo "TMP=${'$'}(stat -c '%a' /data/local/tmp 2>/dev/null)"
             echo "LEFTOVER=${'$'}([ -e /data/local/tmp/input_devices ] || [ -e /cache/USER-NAME ] && echo 1 || echo 0)"
             echo "MOUNT=${'$'}(grep -qE '/dev/scene|/proc/game_opt' /proc/mounts 2>/dev/null && echo 1 || echo 0)"
             echo "SCENE=${'$'}([ -d /data/data/com.omarea.vtools ] && echo 1 || echo 0)"
             echo "IPT=${'$'}( (! ss -lnt 2>/dev/null | grep -qE ':(8765|8788)\b' ) || iptables -S OUTPUT 2>/dev/null | grep -qE 'KAC_PORT_GUARD|SCENE_PORT_GUARD' && echo 1 || echo 0)"
             echo "A11Y=${'$'}(settings get secure enabled_accessibility_services 2>/dev/null)"
-            echo "BOOT=${'$'}([ -f $GUARD_SCRIPT_PATH ] || [ -f $LEGACY_SCRIPT_PATH ] && echo 1 || echo 0)"
+            echo "BOOT=${'$'}([ ! -f ${KacShieldScope.STEALTH_DISABLED_PATH} ] || [ -f $GUARD_SCRIPT_PATH ] || [ -f $LEGACY_SCRIPT_PATH ] && echo 1 || echo 0)"
+            echo "SHIELD_CNT=${'$'}([ -f ${KacShieldScope.SHIELD_APPS_PATH} ] && grep -cve '^\s*$' ${KacShieldScope.SHIELD_APPS_PATH} 2>/dev/null || echo 0)"
         """.trimIndent()
 
         val result = runCatching {
@@ -200,6 +237,9 @@ fi
             }
         }
 
+        val vbs = map["VBS"].orEmpty()
+        val lock = map["LOCK"].orEmpty()
+        val verifiedBootOk = (vbs.isEmpty() || vbs == "green") && (lock.isEmpty() || lock == "1")
         val tmpPerm = map["TMP"].orEmpty()
         val hasLeftover = map["LEFTOVER"] == "1"
         val hasMountDrift = map["MOUNT"] == "1"
@@ -208,10 +248,12 @@ fi
         val a11yRaw = map["A11Y"].orEmpty()
         val a11yClean = a11yRaw.isEmpty() || a11yRaw == "null"
         val bootInstalled = map["BOOT"] == "1"
+        val protectedCount = map["SHIELD_CNT"]?.toIntOrNull() ?: 0
 
         return KacEnvReport(
             hasRoot = true,
             selinuxHideActive = selinuxHide,
+            verifiedBootPropsOk = verifiedBootOk,
             tmpDirPerm = tmpPerm,
             tmpDirPermOk = tmpPerm == "771" && !hasLeftover,
             mountDriftClean = !hasMountDrift,
@@ -219,6 +261,7 @@ fi
             portGuardActive = !sceneInstalled || iptGuard,
             accessibilityClean = a11yClean,
             bootGuardInstalled = bootInstalled,
+            protectedAppCount = protectedCount,
         )
     }
 

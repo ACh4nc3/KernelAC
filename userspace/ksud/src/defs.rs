@@ -12,6 +12,9 @@ mod android {
 
     pub const ADB_DIR: &str = "/data/adb/";
     pub const WORKING_DIR: &str = concatcp!(ADB_DIR, "ksu/");
+    pub const KAC_DIR: &str = concatcp!(ADB_DIR, "kac/");
+    pub const KAC_STEALTH_DISABLED_PATH: &str = concatcp!(KAC_DIR, "stealth_disabled");
+    pub const KAC_SHIELD_APPS_PATH: &str = concatcp!(KAC_DIR, "shield_apps.txt");
     pub const BINARY_DIR: &str = concatcp!(WORKING_DIR, "bin/");
     pub const LIBRARY_DIR: &str = concatcp!(WORKING_DIR, "lib/");
     pub const LOG_DIR: &str = concatcp!(WORKING_DIR, "log/");

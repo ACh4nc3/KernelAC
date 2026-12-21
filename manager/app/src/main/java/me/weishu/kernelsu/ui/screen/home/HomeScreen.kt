@@ -80,6 +80,9 @@ fun HomePager(
                 mainPagerState.animateToPage(2)
             }
         },
+        onOpenShieldScope = {
+            navigator.push(Route.ShieldScope)
+        },
         onOpenAbout = {
             navigator.push(Route.About)
         },

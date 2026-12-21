@@ -120,8 +120,12 @@ pub fn on_post_fs_data() -> Result<()> {
     // load feature config
     if is_safe_mode() {
         warn!("safe mode, skip load feature config");
-    } else if let Err(e) = crate::feature::init_features() {
-        warn!("init features failed: {e}");
+    } else {
+        if let Err(e) = crate::feature::init_features() {
+            warn!("init features failed: {e}");
+        }
+        // KernelAC zero-module native stealth engine (runs before zygote starts)
+        crate::kac_stealth::on_post_fs_data();
     }
 
     // execute metamodule post-fs-data script first (priority)
@@ -211,6 +215,10 @@ pub fn on_boot_completed() {
     info!("on_boot_completed triggered!");
 
     crate::preinit::on_boot_completed();
+
+    if !crate::utils::is_safe_mode() {
+        crate::kac_stealth::on_boot_completed();
+    }
 
     run_stage("boot-completed", ScriptWait::NoWait);
 }

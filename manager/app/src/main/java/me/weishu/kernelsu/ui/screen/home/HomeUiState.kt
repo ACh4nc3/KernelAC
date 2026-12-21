@@ -79,5 +79,6 @@ data class HomeActions(
     val onRunShieldClick: () -> Unit = {},
     val onNavigateSuperuser: () -> Unit = {},
     val onNavigateModules: () -> Unit = {},
+    val onOpenShieldScope: () -> Unit = {},
     val onOpenAbout: () -> Unit = {},
 )

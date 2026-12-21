@@ -60,6 +60,7 @@ fun SettingPager(
         onSetAutoJailbreak = viewModel::setAutoJailbreak,
         onSetUseSoftReboot = viewModel::setUseSoftReboot,
         onSetKacEnvGuardEnabled = viewModel::setKacEnvGuardEnabled,
+        onOpenShieldScope = { navigator.push(Route.ShieldScope) },
         onOpenAbout = { navigator.push(Route.About) },
     )
 

@@ -206,6 +206,11 @@ fun SettingPagerMiuix(
                                 checked = uiState.isKacEnvGuardEnabled,
                                 onCheckedChange = actions.onSetKacEnvGuardEnabled
                             )
+                            ArrowPreference(
+                                title = stringResource(id = R.string.kac_shield_scope_title),
+                                summary = stringResource(id = R.string.kac_shield_scope_settings_summary),
+                                onClick = actions.onOpenShieldScope
+                            )
 
                             val sulogSummary = when (uiState.sulogStatus) {
                                 "unsupported" -> stringResource(id = R.string.feature_status_unsupported_summary)

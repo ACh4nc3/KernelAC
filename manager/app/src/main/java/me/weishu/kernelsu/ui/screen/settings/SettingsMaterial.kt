@@ -240,6 +240,19 @@ fun SettingPagerMaterial(
                             )
                         },
                         {
+                            SegmentedListItem(
+                                onClick = actions.onOpenShieldScope,
+                                headlineContent = { Text(stringResource(id = R.string.kac_shield_scope_title)) },
+                                supportingContent = { Text(stringResource(id = R.string.kac_shield_scope_settings_summary)) },
+                                leadingContent = {
+                                    Icon(
+                                        Icons.Filled.Security,
+                                        stringResource(id = R.string.kac_shield_scope_title)
+                                    )
+                                },
+                            )
+                        },
+                        {
                             val sulogSummary = when (uiState.sulogStatus) {
                                 "unsupported" -> stringResource(id = R.string.feature_status_unsupported_summary)
                                 "managed" -> stringResource(id = R.string.feature_status_managed_summary)

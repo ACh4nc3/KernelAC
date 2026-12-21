@@ -413,6 +413,9 @@ pub fn init_features() -> Result<()> {
 
     let mut features = load_binary_config()?;
 
+    // Build a set of managed feature IDs so we don't override module-controlled features.
+    let mut managed_ids = std::collections::HashSet::new();
+
     // Get managed features from active modules and skip them during init
     if let Ok(managed_features_map) = crate::module::get_managed_features() {
         if !managed_features_map.is_empty() {
@@ -431,6 +434,7 @@ pub fn init_features() -> Result<()> {
                 for feature_name in feature_list {
                     if let Ok(feature_id) = parse_feature_id(feature_name) {
                         let feature_id_u32 = feature_id as u32;
+                        managed_ids.insert(feature_id_u32);
                         // Remove managed features from config, let modules control them
                         if features.remove(&feature_id_u32).is_some() {
                             log::info!(
@@ -453,6 +457,20 @@ pub fn init_features() -> Result<()> {
         log::warn!(
             "Failed to get managed features from modules, continuing with normal initialization"
         );
+    }
+
+    // KernelAC zero-module out-of-the-box default:
+    // Enable 5-path SELinux setprocattr hiding automatically on fresh installs unless
+    // explicitly configured by the user, forced by boot config, or managed by a module.
+    let selinux_hide_id = FeatureId::SelinuxHide as u32;
+    if !features.contains_key(&selinux_hide_id)
+        && !managed_ids.contains(&selinux_hide_id)
+        && crate::kac_stealth::is_enabled()
+        && crate::ksucalls::get_feature(selinux_hide_id)
+            .is_ok_and(|state| state.supported && !state.forced)
+    {
+        log::info!("KernelAC: defaulting selinux_hide=1 for zero-module environment protection");
+        features.insert(selinux_hide_id, 1);
     }
 
     if features.is_empty() {

@@ -85,5 +85,6 @@ data class SettingsScreenActions(
     val onSetAutoJailbreak: (Boolean) -> Unit,
     val onSetUseSoftReboot: (Boolean) -> Unit,
     val onSetKacEnvGuardEnabled: (Boolean) -> Unit,
+    val onOpenShieldScope: () -> Unit,
     val onOpenAbout: () -> Unit,
 )
