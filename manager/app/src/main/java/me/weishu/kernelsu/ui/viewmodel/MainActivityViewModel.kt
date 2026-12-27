@@ -52,6 +52,11 @@ class MainActivityViewModel(
             enableSwipeDismiss = settingRepo.enableSwipeDismiss,
             pagerInterceptionMode = settingRepo.pagerInterceptionMode,
             moduleDescriptionMaxLines = settingRepo.moduleDescriptionMaxLines,
+            customBackgroundPath = settingRepo.customBackgroundPath,
+            customBackgroundUpdatedAt = settingRepo.customBackgroundUpdatedAt,
+            cardBackgroundAlphaPercent = settingRepo.cardBackgroundAlphaPercent,
+            customBackgroundBlurPercent = settingRepo.customBackgroundBlurPercent,
+            customBackgroundScrimPercent = settingRepo.customBackgroundScrimPercent,
             uiMode = UiMode.fromValue(settingRepo.uiMode),
         )
     }
@@ -71,6 +76,12 @@ class MainActivityViewModel(
             "enable_swipe_dismiss",
             "pager_interception_mode",
             "ui_mode",
+            "miuix_monet",
+            "custom_background_path",
+            "custom_background_updated_at",
+            "card_background_alpha_percent",
+            "custom_background_blur_percent",
+            "custom_background_scrim_percent",
         )
     }
 }

@@ -43,6 +43,7 @@ class HomeViewModel(
     private companion object {
         const val UPDATE_CHECK_INTERVAL_MILLIS = 60 * 60 * 1_000L
         const val UPDATE_RETRY_INTERVAL_MILLIS = 5 * 60 * 1_000L
+        const val REFRESH_THROTTLE_MILLIS = 15_000L
     }
 
     private val _uiState = MutableStateFlow(buildState(includeShellMetrics = false))
@@ -50,33 +51,45 @@ class HomeViewModel(
 
     private var updateCheckInProgress = false
     private var nextUpdateCheckAt = 0L
+    private var lastRefreshAt = 0L
+    private var refreshInProgress = false
 
-    fun refresh() {
+    fun refresh(force: Boolean = false) {
+        val now = SystemClock.elapsedRealtime()
+        if (!force && (refreshInProgress || (lastRefreshAt > 0L && now - lastRefreshAt < REFRESH_THROTTLE_MILLIS))) {
+            return
+        }
+        refreshInProgress = true
         viewModelScope.launch {
-            val baseState = withContext(Dispatchers.IO) { buildState(includeShellMetrics = true) }
-            _uiState.update {
-                baseState.copy(
-                    latestVersionInfo = it.latestVersionInfo,
-                    shieldActionState = it.shieldActionState,
-                    migrationState = it.migrationState,
-                )
-            }
-            if (!baseState.checkUpdateEnabled || updateCheckInProgress ||
-                SystemClock.elapsedRealtime() < nextUpdateCheckAt
-            ) return@launch
-
-            updateCheckInProgress = true
             try {
-                val latestVersionInfo = checkNewVersion()
-                val interval = if (latestVersionInfo.versionCode > 0) {
-                    _uiState.update { it.copy(latestVersionInfo = latestVersionInfo) }
-                    UPDATE_CHECK_INTERVAL_MILLIS
-                } else {
-                    UPDATE_RETRY_INTERVAL_MILLIS
+                val baseState = withContext(Dispatchers.IO) { buildState(includeShellMetrics = true) }
+                lastRefreshAt = SystemClock.elapsedRealtime()
+                _uiState.update {
+                    baseState.copy(
+                        latestVersionInfo = it.latestVersionInfo,
+                        shieldActionState = it.shieldActionState,
+                        migrationState = it.migrationState,
+                    )
                 }
-                nextUpdateCheckAt = SystemClock.elapsedRealtime() + interval
+                if (!baseState.checkUpdateEnabled || updateCheckInProgress ||
+                    SystemClock.elapsedRealtime() < nextUpdateCheckAt
+                ) return@launch
+
+                updateCheckInProgress = true
+                try {
+                    val latestVersionInfo = checkNewVersion()
+                    val interval = if (latestVersionInfo.versionCode > 0) {
+                        _uiState.update { it.copy(latestVersionInfo = latestVersionInfo) }
+                        UPDATE_CHECK_INTERVAL_MILLIS
+                    } else {
+                        UPDATE_RETRY_INTERVAL_MILLIS
+                    }
+                    nextUpdateCheckAt = SystemClock.elapsedRealtime() + interval
+                } finally {
+                    updateCheckInProgress = false
+                }
             } finally {
-                updateCheckInProgress = false
+                refreshInProgress = false
             }
         }
     }

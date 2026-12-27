@@ -43,6 +43,16 @@ object KacShieldScope {
         SOTER_PACKAGE,
     )
 
+    private val DETECTOR_A11Y_HIDE_APPS = setOf(
+        "com.maple.detect",
+        "com.chunqiunativecheck",
+        "chunqiu.safe.detector",
+        "luna.safe.luna",
+        "icu.nullptr.applistdetector",
+        "io.github.vvb2060.mahoshojo",
+        "com.zhenxi.hunter",
+    )
+
     private val HIDDEN_TOOL_PACKAGES = listOf(
         "me.weishu.kernelsu",
         "bin.mt.plus",
@@ -351,6 +361,7 @@ object KacShieldScope {
             }
 
             val hideSoter = !SOTER_KEEP_APPS.contains(packageName)
+            val hideA11y = DETECTOR_A11Y_HIDE_APPS.contains(packageName)
             val existing = scope.optJSONObject(packageName)
             if (existing == null) {
                 val extra = JSONArray()
@@ -361,23 +372,43 @@ object KacShieldScope {
                     put("useWhitelist", false)
                     put("excludeSystemApps", !hideSoter)
                     put("applyTemplates", JSONArray().put(templateName))
+                    if (hideA11y) {
+                        put("applySettingsPresets", JSONArray().put("accessibility"))
+                    }
                     put("extraAppList", extra)
                 }
                 scope.put(packageName, entry)
-            } else if (hideSoter && !existing.optBoolean("useWhitelist", false)) {
-                existing.put("excludeSystemApps", false)
-                val extra = existing.optJSONArray("extraAppList") ?: JSONArray().also {
-                    existing.put("extraAppList", it)
-                }
-                var present = false
-                for (i in 0 until extra.length()) {
-                    if (extra.optString(i) == SOTER_PACKAGE) {
-                        present = true
-                        break
+            } else {
+                if (hideA11y) {
+                    val sPresets = existing.optJSONArray("applySettingsPresets") ?: JSONArray().also {
+                        existing.put("applySettingsPresets", it)
+                    }
+                    var hasA11yPreset = false
+                    for (i in 0 until sPresets.length()) {
+                        if (sPresets.optString(i) == "accessibility") {
+                            hasA11yPreset = true
+                            break
+                        }
+                    }
+                    if (!hasA11yPreset) {
+                        sPresets.put("accessibility")
                     }
                 }
-                if (!present) {
-                    extra.put(SOTER_PACKAGE)
+                if (hideSoter && !existing.optBoolean("useWhitelist", false)) {
+                    existing.put("excludeSystemApps", false)
+                    val extra = existing.optJSONArray("extraAppList") ?: JSONArray().also {
+                        existing.put("extraAppList", it)
+                    }
+                    var present = false
+                    for (i in 0 until extra.length()) {
+                        if (extra.optString(i) == SOTER_PACKAGE) {
+                            present = true
+                            break
+                        }
+                    }
+                    if (!present) {
+                        extra.put(SOTER_PACKAGE)
+                    }
                 }
             }
         } else {

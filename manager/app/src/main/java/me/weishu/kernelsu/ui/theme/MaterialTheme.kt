@@ -6,6 +6,7 @@ import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.view.WindowInsetsControllerCompat
@@ -39,9 +40,25 @@ fun MaterialKernelSUTheme(
     }
 
     val animatedColorScheme = colorScheme.animateAsState()
+    val hasCustomBg = LocalBackgroundImagePath.current.isNotEmpty()
+    val cardAlpha = LocalCardBackgroundAlpha.current
+    val resolvedScheme = remember(animatedColorScheme, hasCustomBg, cardAlpha) {
+        if (!hasCustomBg) {
+            animatedColorScheme
+        } else {
+            animatedColorScheme.copy(
+                background = Color.Transparent,
+                surface = Color.Transparent,
+                surfaceBright = animatedColorScheme.surfaceBright.copy(alpha = cardAlpha),
+                surfaceContainerLowest = animatedColorScheme.surfaceContainerLowest.copy(alpha = cardAlpha),
+                surfaceContainerLow = animatedColorScheme.surfaceContainerLow.copy(alpha = cardAlpha),
+                surfaceContainerHighest = animatedColorScheme.surfaceContainerHighest.copy(alpha = (cardAlpha + 0.10f).coerceAtMost(0.96f)),
+            )
+        }
+    }
 
     MaterialExpressiveTheme(
-        colorScheme = animatedColorScheme,
+        colorScheme = resolvedScheme,
         motionScheme = MotionScheme.expressive(),
         typography = Typography,
         content = {

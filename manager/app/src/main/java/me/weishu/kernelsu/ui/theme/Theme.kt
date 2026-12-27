@@ -154,3 +154,13 @@ val LocalEnableFloatingBottomBar = staticCompositionLocalOf { false }
 val LocalEnableNavigationBadge = staticCompositionLocalOf { true }
 
 val LocalModuleDescriptionMaxLines = staticCompositionLocalOf { 4 }
+
+val LocalBackgroundImagePath = staticCompositionLocalOf { "" }
+
+val LocalBackgroundUpdatedAt = staticCompositionLocalOf { 0L }
+
+val LocalCardBackgroundAlpha = staticCompositionLocalOf { 0.78f }
+
+val LocalBackgroundBlurPercent = staticCompositionLocalOf { 20 }
+
+val LocalBackgroundScrimPercent = staticCompositionLocalOf { 30 }

@@ -111,6 +111,26 @@ class SettingsRepositoryImpl : SettingsRepository {
         get() = prefs.getInt("module_description_max_lines", 4)
         set(value) = prefs.edit { putInt("module_description_max_lines", value) }
 
+    override var customBackgroundPath: String
+        get() = prefs.getString("custom_background_path", "").orEmpty()
+        set(value) = prefs.edit { putString("custom_background_path", value) }
+
+    override var customBackgroundUpdatedAt: Long
+        get() = prefs.getLong("custom_background_updated_at", 0L)
+        set(value) = prefs.edit { putLong("custom_background_updated_at", value) }
+
+    override var cardBackgroundAlphaPercent: Int
+        get() = prefs.getInt("card_background_alpha_percent", 78).coerceIn(20, 100)
+        set(value) = prefs.edit { putInt("card_background_alpha_percent", value.coerceIn(20, 100)) }
+
+    override var customBackgroundBlurPercent: Int
+        get() = prefs.getInt("custom_background_blur_percent", 20).coerceIn(0, 100)
+        set(value) = prefs.edit { putInt("custom_background_blur_percent", value.coerceIn(0, 100)) }
+
+    override var customBackgroundScrimPercent: Int
+        get() = prefs.getInt("custom_background_scrim_percent", 30).coerceIn(-60, 80)
+        set(value) = prefs.edit { putInt("custom_background_scrim_percent", value.coerceIn(-60, 80)) }
+
     override var enableWebDebugging: Boolean
         get() = prefs.getBoolean("enable_web_debugging", false)
         set(value) = prefs.edit { putBoolean("enable_web_debugging", value) }

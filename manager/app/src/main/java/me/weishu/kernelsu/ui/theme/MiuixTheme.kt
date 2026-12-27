@@ -41,7 +41,23 @@ fun MiuixKernelSUTheme(
             }
             val colors = MiuixTheme.colorScheme
             val pureBlack = appSettings.miuixPureBlack && darkTheme
-            MiuixTheme(colors = if (pureBlack) colors.withPureBlackBackground() else colors) {
+            val hasCustomBg = LocalBackgroundImagePath.current.isNotEmpty()
+            val cardAlpha = LocalCardBackgroundAlpha.current
+            val resolvedColors = remember(colors, pureBlack, hasCustomBg, cardAlpha) {
+                val base = if (pureBlack) colors.withPureBlackBackground() else colors
+                if (hasCustomBg) {
+                    base.copy(
+                        background = Color.Transparent,
+                        surface = Color.Transparent,
+                        surfaceContainer = base.surfaceContainer.copy(alpha = cardAlpha),
+                        secondaryContainer = base.secondaryContainer.copy(alpha = (cardAlpha + 0.10f).coerceAtMost(0.95f)),
+                        surfaceContainerHigh = base.surfaceContainerHigh.copy(alpha = (cardAlpha + 0.16f).coerceIn(0.88f, 1f)),
+                    )
+                } else {
+                    base
+                }
+            }
+            MiuixTheme(colors = resolvedColors) {
                 MonetColorsProvider.UpdateCss()
                 content()
             }

@@ -1,9 +1,12 @@
 package me.weishu.kernelsu.ui.viewmodel
 
+import android.content.Context
+import android.net.Uri
 import android.system.OsConstants
 import android.widget.Toast
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.materialkolor.dynamiccolor.ColorSpec
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -16,8 +19,13 @@ import me.weishu.kernelsu.R
 import me.weishu.kernelsu.data.repository.SettingsRepository
 import me.weishu.kernelsu.data.repository.SettingsRepositoryImpl
 import me.weishu.kernelsu.ksuApp
+import me.weishu.kernelsu.ui.UiMode
 import me.weishu.kernelsu.ui.screen.settings.SettingsUiState
 import me.weishu.kernelsu.ui.theme.ColorMode
+import me.weishu.kernelsu.ui.theme.KacThemeConfigBackup
+import me.weishu.kernelsu.ui.theme.KacThemePreset
+import me.weishu.kernelsu.ui.theme.KacWallpaperStore
+import me.weishu.kernelsu.ui.theme.PaletteStyle
 import me.weishu.kernelsu.ui.util.KacEnvGuard
 
 class SettingsViewModel(
@@ -46,6 +54,11 @@ class SettingsViewModel(
             val enableNavigationBadge = repo.enableNavigationBadge
             val pageScale = repo.pageScale
             val moduleDescriptionMaxLines = repo.moduleDescriptionMaxLines
+            val customBackgroundPath = repo.customBackgroundPath
+            val customBackgroundUpdatedAt = repo.customBackgroundUpdatedAt
+            val cardBackgroundAlphaPercent = repo.cardBackgroundAlphaPercent
+            val customBackgroundBlurPercent = repo.customBackgroundBlurPercent
+            val customBackgroundScrimPercent = repo.customBackgroundScrimPercent
             val enableWebDebugging = repo.enableWebDebugging
             val colorStyle = repo.colorStyle
             val colorSpec = repo.colorSpec
@@ -112,6 +125,11 @@ class SettingsViewModel(
                     enableNavigationBadge = enableNavigationBadge,
                     pageScale = pageScale,
                     moduleDescriptionMaxLines = moduleDescriptionMaxLines,
+                    customBackgroundPath = customBackgroundPath,
+                    customBackgroundUpdatedAt = customBackgroundUpdatedAt,
+                    cardBackgroundAlphaPercent = cardBackgroundAlphaPercent,
+                    customBackgroundBlurPercent = customBackgroundBlurPercent,
+                    customBackgroundScrimPercent = customBackgroundScrimPercent,
                     enableWebDebugging = enableWebDebugging,
                     colorStyle = colorStyle,
                     colorSpec = colorSpec,
@@ -267,6 +285,201 @@ class SettingsViewModel(
     fun setModuleDescriptionMaxLines(lines: Int) {
         repo.moduleDescriptionMaxLines = lines
         _uiState.update { it.copy(moduleDescriptionMaxLines = lines) }
+    }
+
+    fun applyThemePreset(preset: KacThemePreset) {
+        val currentUiMode = repo.uiMode
+        val effectiveMode = if (currentUiMode == UiMode.Material.value) {
+            if (preset.colorMode == ColorMode.DARK_AMOLED) ColorMode.DARK_AMOLED.value
+            else if (preset.colorMode.isMonet) preset.colorMode.toNonMonetMode()
+            else preset.colorMode.value
+        } else {
+            if (preset.miuixMonet && !preset.colorMode.isMonet) preset.colorMode.toMonetMode()
+            else if (!preset.miuixMonet && preset.colorMode.isMonet) preset.colorMode.toNonMonetMode()
+            else if (preset.colorMode == ColorMode.DARK_AMOLED) ColorMode.MONET_DARK.value
+            else preset.colorMode.value
+        }
+        repo.miuixMonet = preset.miuixMonet
+        repo.miuixPureBlack = preset.miuixPureBlack
+        repo.themeMode = effectiveMode
+        repo.keyColor = preset.keyColor
+        repo.colorStyle = preset.paletteStyle.name
+        _uiState.update {
+            it.copy(
+                miuixMonet = preset.miuixMonet,
+                miuixPureBlack = preset.miuixPureBlack,
+                themeMode = effectiveMode,
+                keyColor = preset.keyColor,
+                colorStyle = preset.paletteStyle.name,
+            )
+        }
+    }
+
+    fun pickCustomBackground(context: Context, uri: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val savedPath = KacWallpaperStore.saveFromUri(context, uri)
+            if (savedPath != null) {
+                val ts = System.currentTimeMillis()
+                repo.customBackgroundPath = savedPath
+                repo.customBackgroundUpdatedAt = ts
+                _uiState.update {
+                    it.copy(
+                        customBackgroundPath = savedPath,
+                        customBackgroundUpdatedAt = ts,
+                    )
+                }
+            } else {
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(context, R.string.kac_wallpaper_save_failed, Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    fun clearCustomBackground(context: Context) {
+        viewModelScope.launch(Dispatchers.IO) {
+            KacWallpaperStore.clear(context)
+            repo.customBackgroundPath = ""
+            repo.customBackgroundUpdatedAt = System.currentTimeMillis()
+            _uiState.update {
+                it.copy(
+                    customBackgroundPath = "",
+                    customBackgroundUpdatedAt = repo.customBackgroundUpdatedAt,
+                )
+            }
+        }
+    }
+
+    fun setCardBackgroundAlphaPercent(percent: Int) {
+        val clamped = percent.coerceIn(20, 100)
+        repo.cardBackgroundAlphaPercent = clamped
+        _uiState.update { it.copy(cardBackgroundAlphaPercent = clamped) }
+    }
+
+    fun setCustomBackgroundBlurPercent(percent: Int) {
+        val clamped = percent.coerceIn(0, 100)
+        repo.customBackgroundBlurPercent = clamped
+        _uiState.update { it.copy(customBackgroundBlurPercent = clamped) }
+    }
+
+    fun setCustomBackgroundScrimPercent(percent: Int) {
+        val clamped = percent.coerceIn(-60, 80)
+        repo.customBackgroundScrimPercent = clamped
+        _uiState.update { it.copy(customBackgroundScrimPercent = clamped) }
+    }
+
+    fun resetThemeToDefault(context: Context) {
+        viewModelScope.launch(Dispatchers.IO) {
+            KacWallpaperStore.clear(context)
+            repo.themeMode = 0
+            repo.miuixMonet = false
+            repo.miuixPureBlack = true
+            repo.keyColor = 0
+            repo.colorStyle = PaletteStyle.TonalSpot.name
+            repo.colorSpec = ColorSpec.SpecVersion.SPEC_2025.name
+            repo.customBackgroundPath = ""
+            repo.customBackgroundUpdatedAt = System.currentTimeMillis()
+            repo.cardBackgroundAlphaPercent = 78
+            repo.customBackgroundBlurPercent = 20
+            repo.customBackgroundScrimPercent = 30
+            _uiState.update {
+                it.copy(
+                    themeMode = 0,
+                    miuixMonet = false,
+                    miuixPureBlack = true,
+                    keyColor = 0,
+                    colorStyle = PaletteStyle.TonalSpot.name,
+                    colorSpec = ColorSpec.SpecVersion.SPEC_2025.name,
+                    customBackgroundPath = "",
+                    customBackgroundUpdatedAt = repo.customBackgroundUpdatedAt,
+                    cardBackgroundAlphaPercent = 78,
+                    customBackgroundBlurPercent = 20,
+                    customBackgroundScrimPercent = 30,
+                )
+            }
+            withContext(Dispatchers.Main) {
+                Toast.makeText(context, R.string.kac_theme_reset_done, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    fun exportThemeConfig(context: Context, uri: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val backup = KacThemeConfigBackup(
+                uiMode = repo.uiMode,
+                themeMode = repo.themeMode,
+                miuixMonet = repo.miuixMonet,
+                miuixPureBlack = repo.miuixPureBlack,
+                keyColor = repo.keyColor,
+                colorStyle = repo.colorStyle,
+                colorSpec = repo.colorSpec,
+                enableBlur = repo.enableBlur,
+                enableFloatingBottomBar = repo.enableFloatingBottomBar,
+                cardBackgroundAlphaPercent = repo.cardBackgroundAlphaPercent,
+                customBackgroundBlurPercent = repo.customBackgroundBlurPercent,
+                customBackgroundScrimPercent = repo.customBackgroundScrimPercent,
+            )
+            val ok = runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(backup.toJsonString().toByteArray(Charsets.UTF_8))
+                } != null
+            }.getOrDefault(false)
+            withContext(Dispatchers.Main) {
+                Toast.makeText(
+                    context,
+                    if (ok) R.string.kac_theme_export_success else R.string.kac_theme_export_failed,
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+    }
+
+    fun importThemeConfig(context: Context, uri: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val backup = runCatching {
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    KacThemeConfigBackup.fromJsonString(input.readBytes().toString(Charsets.UTF_8))
+                }
+            }.getOrNull()
+            if (backup != null) {
+                val safeUiMode = if (backup.uiMode == UiMode.Material.value) UiMode.Material.value else UiMode.Miuix.value
+                repo.uiMode = safeUiMode
+                repo.themeMode = backup.themeMode
+                repo.miuixMonet = backup.miuixMonet
+                repo.miuixPureBlack = backup.miuixPureBlack
+                repo.keyColor = backup.keyColor
+                repo.colorStyle = backup.colorStyle
+                repo.colorSpec = backup.colorSpec
+                repo.enableBlur = backup.enableBlur
+                repo.enableFloatingBottomBar = backup.enableFloatingBottomBar
+                repo.cardBackgroundAlphaPercent = backup.cardBackgroundAlphaPercent
+                repo.customBackgroundBlurPercent = backup.customBackgroundBlurPercent
+                repo.customBackgroundScrimPercent = backup.customBackgroundScrimPercent
+                _uiState.update {
+                    it.copy(
+                        uiMode = safeUiMode,
+                        themeMode = backup.themeMode,
+                        miuixMonet = backup.miuixMonet,
+                        miuixPureBlack = backup.miuixPureBlack,
+                        keyColor = backup.keyColor,
+                        colorStyle = backup.colorStyle,
+                        colorSpec = backup.colorSpec,
+                        enableBlur = backup.enableBlur,
+                        enableFloatingBottomBar = backup.enableFloatingBottomBar,
+                        cardBackgroundAlphaPercent = backup.cardBackgroundAlphaPercent,
+                        customBackgroundBlurPercent = backup.customBackgroundBlurPercent,
+                        customBackgroundScrimPercent = backup.customBackgroundScrimPercent,
+                    )
+                }
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(context, R.string.kac_theme_import_success, Toast.LENGTH_SHORT).show()
+                }
+            } else {
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(context, R.string.kac_theme_import_failed, Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
     }
 
     fun setEnableWebDebugging(enabled: Boolean) {

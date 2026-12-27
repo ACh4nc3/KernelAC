@@ -41,6 +41,8 @@ fun ColorPaletteScreen() {
     )
     val actions = ColorPaletteScreenActions(
         onBack = dropUnlessResumed { navigator.pop() },
+        onSetUiMode = viewModel::setUiMode,
+        onApplyPreset = viewModel::applyThemePreset,
         onSetThemeMode = viewModel::setThemeMode,
         onSetMiuixMonet = viewModel::setMiuixMonet,
         onSetMiuixPureBlack = viewModel::setMiuixPureBlack,
@@ -48,6 +50,14 @@ fun ColorPaletteScreen() {
         onSetColorMode = viewModel::setColorMode,
         onSetColorStyle = viewModel::setColorStyle,
         onSetColorSpec = viewModel::setColorSpec,
+        onPickCustomBackground = viewModel::pickCustomBackground,
+        onClearCustomBackground = viewModel::clearCustomBackground,
+        onSetCardBackgroundAlphaPercent = viewModel::setCardBackgroundAlphaPercent,
+        onSetCustomBackgroundBlurPercent = viewModel::setCustomBackgroundBlurPercent,
+        onSetCustomBackgroundScrimPercent = viewModel::setCustomBackgroundScrimPercent,
+        onResetThemeToDefault = viewModel::resetThemeToDefault,
+        onExportThemeConfig = viewModel::exportThemeConfig,
+        onImportThemeConfig = viewModel::importThemeConfig,
         onSetEnableBlur = viewModel::setEnableBlur,
         onSetEnableFloatingBottomBar = viewModel::setEnableFloatingBottomBar,
         onSetEnableNavigationBadge = viewModel::setEnableNavigationBadge,

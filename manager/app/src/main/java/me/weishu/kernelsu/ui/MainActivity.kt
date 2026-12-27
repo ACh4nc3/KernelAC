@@ -9,6 +9,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.systemBars
@@ -42,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -101,7 +104,13 @@ import me.weishu.kernelsu.ui.screen.sulog.SulogScreen
 import me.weishu.kernelsu.ui.screen.superuser.SuperUserPager
 import me.weishu.kernelsu.ui.screen.template.AppProfileTemplateScreen
 import me.weishu.kernelsu.ui.screen.templateeditor.TemplateEditorScreen
+import me.weishu.kernelsu.ui.theme.KacWallpaperLayer
 import me.weishu.kernelsu.ui.theme.KernelSUTheme
+import me.weishu.kernelsu.ui.theme.LocalBackgroundBlurPercent
+import me.weishu.kernelsu.ui.theme.LocalBackgroundImagePath
+import me.weishu.kernelsu.ui.theme.LocalBackgroundScrimPercent
+import me.weishu.kernelsu.ui.theme.LocalBackgroundUpdatedAt
+import me.weishu.kernelsu.ui.theme.LocalCardBackgroundAlpha
 import me.weishu.kernelsu.ui.theme.LocalColorMode
 import me.weishu.kernelsu.ui.theme.LocalEnableBlur
 import me.weishu.kernelsu.ui.theme.LocalEnableFloatingBottomBar
@@ -201,6 +210,11 @@ class MainActivity : ComponentActivity() {
                 LocalEnableFloatingBottomBar provides uiState.enableFloatingBottomBar,
                 LocalEnableNavigationBadge provides uiState.enableNavigationBadge,
                 LocalModuleDescriptionMaxLines provides uiState.moduleDescriptionMaxLines,
+                LocalBackgroundImagePath provides uiState.customBackgroundPath,
+                LocalBackgroundUpdatedAt provides uiState.customBackgroundUpdatedAt,
+                LocalCardBackgroundAlpha provides (uiState.cardBackgroundAlphaPercent / 100f),
+                LocalBackgroundBlurPercent provides uiState.customBackgroundBlurPercent,
+                LocalBackgroundScrimPercent provides uiState.customBackgroundScrimPercent,
                 LocalUiMode provides uiMode,
             ) {
                 KernelSUTheme(appSettings = appSettings, uiMode = uiMode) {
@@ -301,23 +315,42 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    when (uiMode) {
-                        UiMode.Material -> androidx.compose.material3.Scaffold(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainer
-                        ) {
-                            IntentDispatcher(intentChannel = intentChannel)
-                            navDisplay()
-                        }
+                    val hasCustomBg = uiState.customBackgroundPath.isNotEmpty()
+                    val fallbackRootBg = if (darkMode) Color.Black else Color(0xFFF6F7FA)
 
-                        UiMode.Miuix -> {
-                            val pageBackdrop = rememberBlurBackdrop(uiState.enableBlur)
-                            Scaffold {
-                                CompositionLocalProvider(LocalPageBackdrop provides pageBackdrop) {
-                                    GlassModalFocusHost(activeDestination = navigator.current()) {
-                                        IntentDispatcher(intentChannel = intentChannel)
-                                        GlassMenuHost {
-                                            Box(Modifier.then(if (pageBackdrop != null) Modifier.layerBackdrop(pageBackdrop) else Modifier)) {
-                                                navDisplay()
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(fallbackRootBg)
+                    ) {
+                        if (hasCustomBg) {
+                            KacWallpaperLayer(
+                                path = uiState.customBackgroundPath,
+                                updatedAt = uiState.customBackgroundUpdatedAt,
+                                blurPercent = uiState.customBackgroundBlurPercent,
+                                scrimPercent = uiState.customBackgroundScrimPercent,
+                            )
+                        }
+                        when (uiMode) {
+                            UiMode.Material -> androidx.compose.material3.Scaffold(
+                                containerColor = if (hasCustomBg) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer
+                            ) {
+                                IntentDispatcher(intentChannel = intentChannel)
+                                navDisplay()
+                            }
+
+                            UiMode.Miuix -> {
+                                val pageBackdrop = rememberBlurBackdrop(uiState.enableBlur)
+                                Scaffold(
+                                    containerColor = if (hasCustomBg) Color.Transparent else MiuixTheme.colorScheme.surface
+                                ) {
+                                    CompositionLocalProvider(LocalPageBackdrop provides pageBackdrop) {
+                                        GlassModalFocusHost(activeDestination = navigator.current()) {
+                                            IntentDispatcher(intentChannel = intentChannel)
+                                            GlassMenuHost {
+                                                Box(Modifier.then(if (pageBackdrop != null) Modifier.layerBackdrop(pageBackdrop) else Modifier)) {
+                                                    navDisplay()
+                                                }
                                             }
                                         }
                                     }
@@ -405,16 +438,7 @@ fun MainScreen(
         onPauseOrDispose {}
     }
 
-    LaunchedEffect(isFullFeatured, superUserViewModel) {
-        if (isFullFeatured) {
-            val state = superUserViewModel.uiState.value
-            if (!state.hasLoaded && !state.isRefreshing) {
-                superUserViewModel.initializePreferences()
-                superUserViewModel.loadAppList()
-            }
-        }
-    }
-
+    // SuperUserPager lazily loads its app list when selected; avoid scanning all packages on cold start.
     // Loading the app list just for a badge is too expensive; read the kernel allowlist instead.
     var superuserCount by remember { mutableIntStateOf(0) }
     LaunchedEffect(badgeEnabled, grantedUidCount) {
@@ -471,7 +495,7 @@ fun MainScreen(
                         )
                         .then(if (enableFloatingBottomBar && isRuntimeShaderSupported()) Modifier.layerBackdrop(backdrop) else Modifier),
                     state = mainPagerState.pagerState,
-                    beyondViewportPageCount = if (contentReady) 3 else 0,
+                    beyondViewportPageCount = if (contentReady) 1 else 0,
                     overscrollEffect = null,
                     userScrollEnabled = isFullFeatured && !interceptPagerGestures,
                     pageNestedScrollConnection = if (interceptPagerGestures) {
@@ -497,6 +521,7 @@ fun MainScreen(
             }
         }
 
+        val hasCustomBg = LocalBackgroundImagePath.current.isNotEmpty()
         if (useNavigationRail) {
             val startInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
                 .only(WindowInsetsSides.Start)
@@ -504,7 +529,7 @@ fun MainScreen(
 
             when (uiMode) {
                 UiMode.Material -> androidx.compose.material3.Scaffold(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainer
+                    containerColor = if (hasCustomBg) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer
                 ) {
                     Row {
                         if (materialRailState != null) {
@@ -520,7 +545,10 @@ fun MainScreen(
                     }
                 }
 
-                UiMode.Miuix -> Scaffold(popupHost = {}) { _ ->
+                UiMode.Miuix -> Scaffold(
+                    containerColor = if (hasCustomBg) Color.Transparent else MiuixTheme.colorScheme.surface,
+                    popupHost = {}
+                ) { _ ->
                     if (glassRailState != null) {
                         NavigationRailMiuix(navigationBadge, glassRailState) { pagerContent(navBarBottomPadding) }
                     } else {
@@ -545,12 +573,16 @@ fun MainScreen(
             when (uiMode) {
                 UiMode.Material -> androidx.compose.material3.Scaffold(
                     bottomBar = bottomBar,
-                    containerColor = MaterialTheme.colorScheme.surfaceContainer
+                    containerColor = if (hasCustomBg) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer
                 ) { innerPadding ->
                     pagerContent(innerPadding.calculateBottomPadding())
                 }
 
-                UiMode.Miuix -> Scaffold(bottomBar = bottomBar, popupHost = {}) { innerPadding ->
+                UiMode.Miuix -> Scaffold(
+                    containerColor = if (hasCustomBg) Color.Transparent else MiuixTheme.colorScheme.surface,
+                    bottomBar = bottomBar,
+                    popupHost = {}
+                ) { innerPadding ->
                     pagerContent(innerPadding.calculateBottomPadding())
                 }
             }

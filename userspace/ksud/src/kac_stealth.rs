@@ -308,11 +308,9 @@ fn guard_scene_if_installed() {
         return;
     }
 
-    // 1. Patch powercfg.sh to avoid bind-mounting /proc/game_opt
+    // 1. Patch powercfg.sh to avoid bind-mounting /proc/game_opt while keeping disable_cpufreq_limit active
     let powercfg = Path::new("/data/data/com.omarea.vtools/files/powercfg.sh");
-    if let Ok(content) = fs::read_to_string(powercfg)
-        && content.contains("hide_value /proc/game_opt/cpu_max_freq")
-    {
+    if let Ok(content) = fs::read_to_string(powercfg) {
         let patched = content
             .replace(
                 "hide_value /proc/game_opt/cpu_max_freq '0:2147483647 1:2147483647 2:2147483647 3:2147483647 4:2147483647 5:2147483647 6:2147483647 7:2147483647'",
@@ -321,25 +319,42 @@ fn guard_scene_if_installed() {
             .replace(
                 "hide_value /proc/game_opt/cpu_min_freq '0:0 1:0 2:0 3:0 4:0 5:0 6:0 7:0'",
                 "lock_value '0:0 1:0 2:0 3:0 4:0 5:0 6:0 7:0' /proc/game_opt/cpu_min_freq",
+            )
+            .replace(
+                "# hide_value /proc/game_opt/disable_cpufreq_limit 1",
+                "lock_value 1 /proc/game_opt/disable_cpufreq_limit",
             );
         if patched != content {
             let _ = fs::write(powercfg, patched);
         }
     }
 
-    // 2. Isolate scene-daemon in its own Linux network namespace if listening in host netns
-    let scene_bin = "/data/data/com.omarea.vtools/files/scene-daemon";
-    if Path::new(scene_bin).is_file() {
-        let isolate_cmd = format!(
-            "if ss -lnt 2>/dev/null | grep -qE ':(8765|8788)\\b'; then \
-               killall scene-daemon 2>/dev/null || true; \
-               sleep 0.4; \
-               nohup unshare -n /system/bin/sh -c 'ip link set lo up; exec {scene_bin}' >/dev/null 2>&1 < /dev/null & \
-               sleep 0.6; \
-             fi"
-        );
-        let _ = Command::new("/system/bin/sh")
-            .args(["-c", &isolate_cmd])
-            .status();
+    let disable_limit = Path::new("/proc/game_opt/disable_cpufreq_limit");
+    if disable_limit.exists() {
+        let _ = fs::set_permissions(disable_limit, Permissions::from_mode(0o644));
+        let _ = fs::write(disable_limit, "1\n");
+        let _ = fs::set_permissions(disable_limit, Permissions::from_mode(0o444));
     }
+
+    // 2. Protect Scene daemon ports (8765/8788) via UID owner firewall so Scene's
+    // AccessibilityService can still communicate with scene-daemon in host netns while
+    // blocking all other apps with immediate TCP RST.
+    let fw_cmd = r#"
+SCENE_UID=$(stat -c '%u' /data/data/com.omarea.vtools 2>/dev/null)
+if [ -n "$SCENE_UID" ]; then
+  for IPT in iptables ip6tables; do
+    $IPT -D OUTPUT -p tcp -m multiport --dports 8765,8788 -j KAC_PORT_GUARD 2>/dev/null || true
+    $IPT -D INPUT ! -i lo -p tcp --dport 8788 -j REJECT --reject-with tcp-reset 2>/dev/null || true
+    $IPT -F KAC_PORT_GUARD 2>/dev/null || true
+    $IPT -X KAC_PORT_GUARD 2>/dev/null || true
+    $IPT -N KAC_PORT_GUARD 2>/dev/null || true
+    $IPT -A KAC_PORT_GUARD -m owner --uid-owner 0 -j RETURN
+    $IPT -A KAC_PORT_GUARD -m owner --uid-owner "$SCENE_UID" -j RETURN
+    $IPT -A KAC_PORT_GUARD -p tcp -j REJECT --reject-with tcp-reset
+    $IPT -I OUTPUT 1 -p tcp -m multiport --dports 8765,8788 -j KAC_PORT_GUARD
+    $IPT -I INPUT 1 ! -i lo -p tcp --dport 8788 -j REJECT --reject-with tcp-reset
+  done
+fi
+"#;
+    let _ = Command::new("/system/bin/sh").args(["-c", fw_cmd]).status();
 }

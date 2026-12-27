@@ -1,9 +1,12 @@
 package me.weishu.kernelsu.ui.screen.colorpalette
 
+import android.content.Context
+import android.net.Uri
 import androidx.compose.runtime.Immutable
 import com.materialkolor.dynamiccolor.ColorSpec
 import me.weishu.kernelsu.ui.screen.settings.SettingsUiState
 import me.weishu.kernelsu.ui.theme.ColorMode
+import me.weishu.kernelsu.ui.theme.KacThemePreset
 import me.weishu.kernelsu.ui.theme.PaletteStyle
 
 @Immutable
@@ -17,6 +20,8 @@ data class ColorPaletteUiState(
 @Immutable
 data class ColorPaletteScreenActions(
     val onBack: () -> Unit,
+    val onSetUiMode: (String) -> Unit,
+    val onApplyPreset: (KacThemePreset) -> Unit,
     val onSetThemeMode: (Int) -> Unit,
     val onSetMiuixMonet: (Boolean) -> Unit,
     val onSetMiuixPureBlack: (Boolean) -> Unit,
@@ -24,6 +29,14 @@ data class ColorPaletteScreenActions(
     val onSetColorMode: (ColorMode) -> Unit,
     val onSetColorStyle: (String) -> Unit,
     val onSetColorSpec: (String) -> Unit,
+    val onPickCustomBackground: (Context, Uri) -> Unit,
+    val onClearCustomBackground: (Context) -> Unit,
+    val onSetCardBackgroundAlphaPercent: (Int) -> Unit,
+    val onSetCustomBackgroundBlurPercent: (Int) -> Unit,
+    val onSetCustomBackgroundScrimPercent: (Int) -> Unit,
+    val onResetThemeToDefault: (Context) -> Unit,
+    val onExportThemeConfig: (Context, Uri) -> Unit,
+    val onImportThemeConfig: (Context, Uri) -> Unit,
     val onSetEnableBlur: (Boolean) -> Unit,
     val onSetEnableFloatingBottomBar: (Boolean) -> Unit,
     val onSetEnableNavigationBadge: (Boolean) -> Unit,
