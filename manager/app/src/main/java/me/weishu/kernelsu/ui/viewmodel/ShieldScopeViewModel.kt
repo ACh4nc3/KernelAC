@@ -43,6 +43,7 @@ data class ShieldScopeUiState(
     val engineStatus: ShieldEngineStatus = ShieldEngineStatus(),
     val suiteReport: KacSuiteReport = KacSuiteReport(),
     val isSuiteBusy: Boolean = false,
+    val isCheckingKeyboxCrl: Boolean = false,
     val suiteStatusMessage: String? = null,
     val suiteNeedsReboot: Boolean = false,
     val allApps: List<ShieldAppItem> = emptyList(),
@@ -276,6 +277,30 @@ class ShieldScopeViewModel : ViewModel() {
                 it.copy(
                     isSuiteBusy = false,
                     suiteReport = refreshedSuite,
+                    suiteStatusMessage = msg,
+                )
+            }
+        }
+    }
+
+    fun checkKeyboxCrl() {
+        val current = _uiState.value.suiteReport
+        if (_uiState.value.isCheckingKeyboxCrl || !current.keyboxExists || current.nativeTeeIntact) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isCheckingKeyboxCrl = true, suiteStatusMessage = "正在查询 Google 官方吊销列表 (CRL)…") }
+            val updatedHealth = withContext(Dispatchers.IO) {
+                val base = if (current.keyboxHealth.parsed) current.keyboxHealth else KacSuiteManager.inspectLocalKeybox()
+                KacSuiteManager.checkKeyboxCrlOnline(base)
+            }
+            val msg = when (updatedHealth.crlStatus) {
+                me.weishu.kernelsu.ui.util.KeyboxCrlStatus.CLEAN -> "Google CRL 校验通过：证书链未被吊销"
+                me.weishu.kernelsu.ui.util.KeyboxCrlStatus.REVOKED -> "警告：该 Keybox 证书已被 Google 官方吊销，请更换"
+                else -> "无法连接 Google CRL 接口，请检查网络后重试"
+            }
+            _uiState.update {
+                it.copy(
+                    isCheckingKeyboxCrl = false,
+                    suiteReport = it.suiteReport.copy(keyboxHealth = updatedHealth),
                     suiteStatusMessage = msg,
                 )
             }

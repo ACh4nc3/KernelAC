@@ -540,4 +540,18 @@
     <string name="kac_theme_export_failed">Failed to export theme config</string>
     <string name="kac_theme_import_success">Theme config imported</string>
     <string name="kac_theme_import_failed">Invalid theme config file</string>
+    <string name="kac_dismiss_banner">Dismiss</string>
+    <string name="kac_jailbreak_native_tee_badge">Jailbreak · Intact TEE</string>
+    <string name="kac_suite_native_tee_skip">Not Needed</string>
+    <string name="kac_keybox_native_tee_ok">Hardware TEE is intact in Jailbreak mode · No Keybox needed</string>
+    <string name="kac_kb_kind_oem">OEM Hardware</string>
+    <string name="kac_kb_kind_rkp_green">RKP green</string>
+    <string name="kac_kb_kind_rkp_orange">RKP orange</string>
+    <string name="kac_kb_expired">Expired (%1$s)</string>
+    <string name="kac_kb_days_left">%1$dd left</string>
+    <string name="kac_kb_crl_clean">Valid</string>
+    <string name="kac_kb_crl_revoked">Revoked</string>
+    <string name="kac_kb_crl_err">Verify Failed</string>
+    <string name="kac_kb_check_crl">Verify Online</string>
+    <string name="kac_kb_checking_crl">Verifying…</string>
 </resources>

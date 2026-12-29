@@ -1,9 +1,11 @@
 package me.weishu.kernelsu.ui.util
 
+import android.content.pm.PackageManager
 import android.util.Base64
 import androidx.compose.runtime.Immutable
 import com.topjohnwu.superuser.ShellUtils
 import me.weishu.kernelsu.Natives
+import me.weishu.kernelsu.ksuApp
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -51,6 +53,7 @@ object KacShieldScope {
         "icu.nullptr.applistdetector",
         "io.github.vvb2060.mahoshojo",
         "com.zhenxi.hunter",
+        "com.eltavine.duckdetector",
     )
 
     private val HIDDEN_TOOL_PACKAGES = listOf(
@@ -316,6 +319,19 @@ object KacShieldScope {
         }.getOrDefault(emptySet())
     }
 
+    private fun detectInstalledXposedModules(): List<String> = runCatching {
+        val pm = ksuApp.packageManager
+        pm.getInstalledApplications(PackageManager.GET_META_DATA)
+            .asSequence()
+            .filter { app ->
+                val meta = app.metaData
+                meta != null && (meta.containsKey("xposedmodule") || meta.containsKey("xposedminversion"))
+            }
+            .map { it.packageName }
+            .distinct()
+            .toList()
+    }.getOrDefault(emptyList())
+
     private fun syncHmaScopeIfPresent(packageName: String, enabled: Boolean) {
         val cfgPath = findHmaConfigPath() ?: return
         val raw = KsuCli.SHELL.newJob()
@@ -350,6 +366,7 @@ object KacShieldScope {
                 val defaultHidden = JSONArray().apply {
                     put("io.kac.core")
                     HIDDEN_TOOL_PACKAGES.forEach { put(it) }
+                    detectInstalledXposedModules().forEach { put(it) }
                 }
                 templates.put(
                     templateName,
@@ -358,9 +375,24 @@ object KacShieldScope {
                         put("appList", defaultHidden)
                     }
                 )
+            } else {
+                // Keep newly installed Xposed modules synced into the active blacklist template
+                val tplObj = templates.optJSONObject(templateName)
+                if (tplObj != null && !tplObj.optBoolean("isWhitelist", false)) {
+                    val appList = tplObj.optJSONArray("appList") ?: JSONArray().also { tplObj.put("appList", it) }
+                    val existingSet = HashSet<String>()
+                    for (i in 0 until appList.length()) {
+                        existingSet.add(appList.optString(i))
+                    }
+                    for (xMod in detectInstalledXposedModules()) {
+                        if (existingSet.add(xMod)) {
+                            appList.put(xMod)
+                        }
+                    }
+                }
             }
 
-            val hideSoter = !SOTER_KEEP_APPS.contains(packageName)
+            val hideSoter = !SOTER_KEEP_APPS.contains(packageName) && !runCatching { Natives.isLateLoadMode }.getOrDefault(false)
             val hideA11y = DETECTOR_A11Y_HIDE_APPS.contains(packageName)
             val existing = scope.optJSONObject(packageName)
             if (existing == null) {

@@ -24,6 +24,7 @@ interface SettingsRepository {
     var cardBackgroundAlphaPercent: Int
     var customBackgroundBlurPercent: Int
     var customBackgroundScrimPercent: Int
+    var dismissSuitePrompt: Boolean
     var enableWebDebugging: Boolean
     var moduleSortEnabledFirst: Boolean
     var moduleSortActionFirst: Boolean

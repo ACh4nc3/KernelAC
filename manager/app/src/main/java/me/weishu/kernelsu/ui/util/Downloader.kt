@@ -53,6 +53,17 @@ internal suspend fun isDownloadAvailable(uri: Uri): Boolean = withContext(Dispat
 }
 
 suspend fun checkNewVersion(): LatestVersionInfo = runCatching {
+    val apiResult = runCatching { checkNewVersionViaApi() }.getOrNull()
+    if (apiResult != null && apiResult.versionCode > 0) {
+        return@runCatching apiResult
+    }
+    checkNewVersionViaWebFallback()
+}.getOrElse {
+    if (it is CancellationException) throw it
+    LatestVersionInfo()
+}
+
+private suspend fun checkNewVersionViaApi(): LatestVersionInfo {
     val url = "https://api.github.com/repos/ACh4nc3/KernelAC/releases/latest"
     val request = Request.Builder().url(url).build()
     val json = ksuApp.updateHttpClient.newCall(request).readJson(timeoutMillis = 5_000)
@@ -66,14 +77,53 @@ suspend fun checkNewVersion(): LatestVersionInfo = runCatching {
         if (!name.endsWith(".apk")) continue
 
         val match = versionPattern.find(name) ?: continue
-        return@runCatching LatestVersionInfo(
+        return LatestVersionInfo(
             versionCode = match.groupValues[2].toInt(),
             downloadUrl = asset.getString("browser_download_url"),
             changelog = changelog,
         )
     }
-    LatestVersionInfo()
-}.getOrElse {
-    if (it is CancellationException) throw it
+    return LatestVersionInfo()
+}
+
+/**
+ * Rate-limit-free fallback when api.github.com returns HTTP 403 on shared proxy IPs.
+ * Resolves the latest release tag via github.com redirect and parses expanded_assets HTML.
+ */
+private suspend fun checkNewVersionViaWebFallback(): LatestVersionInfo = withContext(Dispatchers.IO) {
+    val latestReq = Request.Builder()
+        .url("https://github.com/ACh4nc3/KernelAC/releases/latest")
+        .header("User-Agent", "KernelAC/1.0")
+        .build()
+    val tag = ksuApp.updateHttpClient.newCall(latestReq).execute().use { resp ->
+        val finalUrl = resp.request.url.toString()
+        val marker = "/releases/tag/"
+        val idx = finalUrl.indexOf(marker)
+        if (idx >= 0) finalUrl.substring(idx + marker.length).substringBefore('?').substringBefore('#') else ""
+    }
+    if (tag.isBlank()) return@withContext LatestVersionInfo()
+
+    val assetsReq = Request.Builder()
+        .url("https://github.com/ACh4nc3/KernelAC/releases/expanded_assets/$tag")
+        .header("User-Agent", "KernelAC/1.0")
+        .build()
+    val html = ksuApp.updateHttpClient.newCall(assetsReq).execute().use { resp ->
+        if (!resp.isSuccessful) return@withContext LatestVersionInfo()
+        resp.body.string()
+    }
+
+    val hrefPattern = Regex("/ACh4nc3/KernelAC/releases/download/[^\"'<>\\s]+\\.apk")
+    val versionPattern = Regex("v(.+?)_(\\d+)-")
+    for (hrefMatch in hrefPattern.findAll(html)) {
+        val path = hrefMatch.value
+        val fileName = path.substringAfterLast('/')
+        val verMatch = versionPattern.find(fileName) ?: continue
+        val code = verMatch.groupValues[2].toIntOrNull() ?: continue
+        return@withContext LatestVersionInfo(
+            versionCode = code,
+            downloadUrl = "https://github.com$path",
+            changelog = "KernelAC $tag",
+        )
+    }
     LatestVersionInfo()
 }

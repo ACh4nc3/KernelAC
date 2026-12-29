@@ -4,23 +4,32 @@ import android.content.Context
 import android.net.Uri
 import android.util.Base64
 import androidx.compose.runtime.Immutable
-import com.topjohnwu.superuser.ShellUtils
+import me.weishu.kernelsu.Natives
 import me.weishu.kernelsu.ksuApp
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
+import java.io.ByteArrayInputStream
 import java.io.File
+import java.security.cert.CertificateFactory
+import java.security.cert.X509Certificate
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 enum class KacSuiteComponentId(
     val moduleId: String,
+    val equivalentModuleIds: List<String>,
     val displayName: String,
     val updateJsonUrl: String,
     val fallbackZipUrl: String,
     val requiredForCore: Boolean,
+    val isTeeModule: Boolean = false,
 ) {
     ZYGISK_NEXT(
         moduleId = "zygisksu",
+        equivalentModuleIds = listOf("zygisksu", "rezygisk", "neozygisk", "zygisk_next", "brezygisk"),
         displayName = "Zygisk Next",
         updateJsonUrl = "https://lsposed.zip/zygisk-next/update.json",
         fallbackZipUrl = "https://github.com/LSPosed/ZygiskNext/releases/download/v1.5.2/Zygisk-Next-1.5.2-864-a4a72ce-release.zip",
@@ -28,13 +37,16 @@ enum class KacSuiteComponentId(
     ),
     ALWAYS_STRONG(
         moduleId = "tricky_store",
+        equivalentModuleIds = listOf("tricky_store", "tricky_store_oss", "teesimulator", "teesimulator_rs", "ohmykeymint", "alwaysstrong"),
         displayName = "AlwaysStrong",
         updateJsonUrl = "https://gitlab.com/Evokerr/AlwaysStrong/-/raw/main/update.json",
         fallbackZipUrl = "https://gitlab.com/api/v4/projects/87739512/packages/generic/AlwaysStrong/v1.0.6.1/AlwaysStrong-v1.0.6.1.zip",
         requiredForCore = true,
+        isTeeModule = true,
     ),
     HMA_OSS(
         moduleId = "hma_oss_zygisk",
+        equivalentModuleIds = listOf("hma_oss_zygisk", "hma_oss", "zygisk_hma"),
         displayName = "HMA-OSS",
         updateJsonUrl = "https://furkank.net/hma_oss_update_checker.json",
         fallbackZipUrl = "https://github.com/frknkrc44/HMA-OSS/releases/download/oss-179/HMA-OSS-ZYGISK-oss-179-release.zip",
@@ -42,11 +54,40 @@ enum class KacSuiteComponentId(
     ),
     FUSE_HIDE(
         moduleId = "zygisk_fusehide",
+        equivalentModuleIds = listOf("zygisk_fusehide", "fusehide"),
         displayName = "FuseHide",
         updateJsonUrl = "https://raw.githubusercontent.com/XiaoTong6666/FuseHide/pages/fusehide_zygisk.json",
         fallbackZipUrl = "https://github.com/XiaoTong6666/FuseHide/releases/download/v243/FuseHide-1.243_243-a2bb50c-release.zip",
         requiredForCore = false,
     ),
+}
+
+enum class KeyboxCertKind {
+    UNKNOWN,
+    OEM_HARDWARE,
+    RKP_GREEN,
+    RKP_ORANGE,
+}
+
+enum class KeyboxCrlStatus {
+    UNCHECKED,
+    CLEAN,
+    REVOKED,
+    CHECK_FAILED,
+}
+
+@Immutable
+data class KeyboxHealthInfo(
+    val parsed: Boolean = false,
+    val certKind: KeyboxCertKind = KeyboxCertKind.UNKNOWN,
+    val validUntilText: String = "",
+    val daysRemaining: Int = 0,
+    val isExpired: Boolean = false,
+    val serialsHex: List<String> = emptyList(),
+    val crlStatus: KeyboxCrlStatus = KeyboxCrlStatus.UNCHECKED,
+) {
+    val isHealthy: Boolean
+        get() = parsed && !isExpired && crlStatus != KeyboxCrlStatus.REVOKED && certKind != KeyboxCertKind.RKP_ORANGE
 }
 
 @Immutable
@@ -55,43 +96,45 @@ data class KacSuiteComponentStatus(
     val installed: Boolean = false,
     val enabled: Boolean = false,
     val version: String = "",
+    val matchedModuleId: String = component.moduleId,
+    val skippedForNativeTee: Boolean = false,
 ) {
     val active: Boolean get() = installed && enabled
+    val satisfied: Boolean get() = active || skippedForNativeTee
 }
 
 @Immutable
 data class KacSuiteReport(
     val hasRoot: Boolean = false,
+    val nativeTeeIntact: Boolean = false,
     val components: List<KacSuiteComponentStatus> = KacSuiteComponentId.entries.map {
         KacSuiteComponentStatus(component = it)
     },
     val keyboxExists: Boolean = false,
     val keyboxSizeBytes: Long = 0L,
+    val keyboxHealth: KeyboxHealthInfo = KeyboxHealthInfo(),
     val stockSecurityPatch: String = "",
 ) {
-    val activeCount: Int get() = components.count { it.active }
+    val activeCount: Int get() = components.count { it.satisfied }
     val totalCount: Int get() = components.size
-    val missingCoreCount: Int get() = components.count { it.component.requiredForCore && !it.active }
+    val missingCoreCount: Int get() = components.count { it.component.requiredForCore && !it.satisfied }
     val allCoreReady: Boolean get() = hasRoot && missingCoreCount == 0
     val allReady: Boolean get() = hasRoot && activeCount == totalCount
 }
 
 /**
- * KernelAC (KAC) Cloud Shield Suite Auto-Initializer & Keybox Manager.
+ * KernelAC (KAC) Cloud Shield Suite Auto-Initializer & Keybox Diagnostics.
  *
- * Bridges KernelAC's native kernel stealth with official upstream GitHub/GitLab
- * companion modules (Zygisk Next, AlwaysStrong, HMA-OSS, FuseHide), providing:
- * - Live health inspection of all 4 companion components + Keybox file
- * - 1-tap cloud download & install via ksud (always resolving latest official update.json)
- * - Automatic battle-tested zero-anomaly tuning after installation:
- *   - Zygisk Next: enforce_denylist=0 (delegates clean umount to KernelAC kernel_umount)
- *   - AlwaysStrong: aligns patch_system/vendor/boot to device's real stock security_patch
- *   - HMA-OSS: syncs io.kac.core + com.tencent.soter.soterserver + Shield Scope apps
- * - 1-tap local Keybox XML validation, backup, and installation
+ * - Automatically detects Jailbreak / Late-Load mode (locked Bootloader with intact hardware TEE)
+ *   and skips TrickyStore/AlwaysStrong so genuine hardware attestation is never downgraded.
+ * - Recognizes equivalent community modules (ReZygisk, NeoZygisk, TEESimulator, OhMyKeymint,
+ *   HMA-OSS UID, etc.) instead of forcing one hardcoded module ID.
+ * - Inspects local Keybox XML expiration, RKP green/orange state, and optional Google CRL status.
  */
 object KacSuiteManager {
     private const val KEYBOX_PATH = "/data/adb/tricky_store/keybox.xml"
     private const val KEYBOX_BACKUP_PATH = "/data/adb/kac/keybox.xml.bak"
+    private const val GOOGLE_CRL_URL = "https://android.googleapis.com/attestation/status"
 
     private val httpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
@@ -104,22 +147,32 @@ object KacSuiteManager {
     fun inspect(hasRoot: Boolean): KacSuiteReport {
         if (!hasRoot) return KacSuiteReport(hasRoot = false)
 
+        val nativeTeeIntact = runCatching { Natives.isLateLoadMode }.getOrDefault(false)
+
         val script = buildString {
             for (c in KacSuiteComponentId.entries) {
-                val id = c.moduleId
-                val dir = "/data/adb/modules/$id"
+                val ids = c.equivalentModuleIds.joinToString(" ")
                 appendLine(
                     """
-                    if [ -d "$dir" ] && [ ! -f "$dir/remove" ]; then
-                      en=1; [ -f "$dir/disable" ] && en=0
-                      ver=${'$'}(grep -m1 '^version=' "$dir/module.prop" 2>/dev/null | cut -d= -f2-)
-                      echo "MOD:$id=1|${'$'}en|${'$'}ver"
+                    FOUND_ID=""; FOUND_EN=0; FOUND_VER=""
+                    for mid in $ids; do
+                      dir="/data/adb/modules/${'$'}mid"
+                      if [ -d "${'$'}dir" ] && [ ! -f "${'$'}dir/remove" ]; then
+                        en=1; [ -f "${'$'}dir/disable" ] && en=0
+                        ver=${'$'}(grep -m1 '^version=' "${'$'}dir/module.prop" 2>/dev/null | cut -d= -f2-)
+                        FOUND_ID="${'$'}mid"; FOUND_EN=${'$'}en; FOUND_VER="${'$'}ver"
+                        [ "${'$'}en" = "1" ] && break
+                      fi
+                    done
+                    if [ -n "${'$'}FOUND_ID" ]; then
+                      echo "MOD:${c.moduleId}=1|${'$'}FOUND_EN|${'$'}FOUND_VER|${'$'}FOUND_ID"
                     else
-                      echo "MOD:$id=0|0|"
+                      echo "MOD:${c.moduleId}=0|0||"
                     fi
                     """.trimIndent()
                 )
             }
+            appendLine("""echo "HMA_CFG=${'$'}(ls /data/misc/hide_my_applist_*/config.json 2>/dev/null | head -n 1)"""")
             appendLine("""echo "KB=${'$'}( [ -f $KEYBOX_PATH ] && stat -c '%s' $KEYBOX_PATH 2>/dev/null || echo 0 )"""")
             appendLine("""echo "PATCH=${'$'}(getprop ro.build.version.security_patch 2>/dev/null)"""")
         }
@@ -131,6 +184,7 @@ object KacSuiteManager {
         val modMap = HashMap<String, KacSuiteComponentStatus>()
         var kbBytes = 0L
         var stockPatch = ""
+        var hmaCfgExists = false
 
         for (line in lines) {
             when {
@@ -139,17 +193,26 @@ object KacSuiteManager {
                     val eq = rest.indexOf('=')
                     if (eq > 0) {
                         val id = rest.substring(0, eq)
-                        val parts = rest.substring(eq + 1).split('|', limit = 3)
+                        val parts = rest.substring(eq + 1).split('|', limit = 4)
                         val comp = KacSuiteComponentId.entries.firstOrNull { it.moduleId == id }
                         if (comp != null && parts.size >= 2) {
+                            val installed = parts[0] == "1"
+                            val enabled = parts[1] == "1"
+                            val version = parts.getOrElse(2) { "" }.trim()
+                            val matchedId = parts.getOrElse(3) { id }.ifBlank { id }
                             modMap[id] = KacSuiteComponentStatus(
                                 component = comp,
-                                installed = parts[0] == "1",
-                                enabled = parts[1] == "1",
-                                version = parts.getOrElse(2) { "" }.trim(),
+                                installed = installed,
+                                enabled = enabled,
+                                version = version,
+                                matchedModuleId = matchedId,
+                                skippedForNativeTee = nativeTeeIntact && comp.isTeeModule && !(installed && enabled),
                             )
                         }
                     }
+                }
+                line.startsWith("HMA_CFG=") -> {
+                    hmaCfgExists = line.removePrefix("HMA_CFG=").trim().isNotEmpty()
                 }
                 line.startsWith("KB=") -> {
                     kbBytes = line.removePrefix("KB=").trim().toLongOrNull() ?: 0L
@@ -160,23 +223,127 @@ object KacSuiteManager {
             }
         }
 
+        // If user uses LSPosed HMA (no Zygisk module dir, but active HMA config exists), mark HMA satisfied
+        val hmaStatus = modMap[KacSuiteComponentId.HMA_OSS.moduleId]
+        if (hmaStatus != null && !hmaStatus.active && hmaCfgExists) {
+            modMap[KacSuiteComponentId.HMA_OSS.moduleId] = hmaStatus.copy(
+                installed = true,
+                enabled = true,
+                matchedModuleId = "hma_lsposed",
+            )
+        }
+
         val statuses = KacSuiteComponentId.entries.map { comp ->
-            modMap[comp.moduleId] ?: KacSuiteComponentStatus(component = comp)
+            modMap[comp.moduleId] ?: KacSuiteComponentStatus(
+                component = comp,
+                skippedForNativeTee = nativeTeeIntact && comp.isTeeModule,
+            )
+        }
+
+        val keyboxHealth = if (!nativeTeeIntact && kbBytes > 0L) {
+            inspectLocalKeybox()
+        } else {
+            KeyboxHealthInfo()
         }
 
         return KacSuiteReport(
             hasRoot = true,
+            nativeTeeIntact = nativeTeeIntact,
             components = statuses,
             keyboxExists = kbBytes > 0L,
             keyboxSizeBytes = kbBytes,
+            keyboxHealth = keyboxHealth,
             stockSecurityPatch = stockPatch,
         )
     }
 
     /**
-     * Resolves the latest official ZIP download URL from the upstream update.json,
-     * falling back to the verified official GitHub/GitLab release asset URL if needed.
+     * Parses local /data/adb/tricky_store/keybox.xml completely offline using Java X509Certificate
+     * to determine certificate expiry, RKP green/orange state, and serial numbers.
      */
+    fun inspectLocalKeybox(): KeyboxHealthInfo = runCatching {
+        val raw = KsuCli.SHELL.newJob()
+            .add("cat $KEYBOX_PATH 2>/dev/null")
+            .to(ArrayList<String>(), null)
+            .exec()
+            .out
+            .joinToString("\n")
+        if (raw.isBlank()) return@runCatching KeyboxHealthInfo()
+
+        val pemRegex = Regex(
+            "-----BEGIN CERTIFICATE-----([\\s\\S]*?)-----END CERTIFICATE-----"
+        )
+        val certFactory = CertificateFactory.getInstance("X.509")
+        val certs = mutableListOf<X509Certificate>()
+        for (match in pemRegex.findAll(raw)) {
+            val b64 = match.groupValues[1].replace(Regex("\\s+"), "")
+            runCatching {
+                val der = Base64.decode(b64, Base64.DEFAULT)
+                val c = certFactory.generateCertificate(ByteArrayInputStream(der)) as? X509Certificate
+                if (c != null) certs.add(c)
+            }
+        }
+        if (certs.isEmpty()) return@runCatching KeyboxHealthInfo()
+
+        // First leaf cert determines validity & RKP state
+        val leaf = certs.first()
+        val nowMs = System.currentTimeMillis()
+        val notAfterMs = leaf.notAfter.time
+        val daysRem = ((notAfterMs - nowMs) / (24L * 3600L * 1000L)).toInt()
+        val expired = nowMs > notAfterMs || nowMs < leaf.notBefore.time
+        val dateFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+
+        val leafDer = leaf.encoded
+        val leafAscii = String(leafDer, Charsets.ISO_8859_1)
+        val hasRkpOid = leaf.nonCriticalExtensionOIDs?.contains("1.3.6.1.4.1.11129.2.1.30") == true ||
+            leaf.criticalExtensionOIDs?.contains("1.3.6.1.4.1.11129.2.1.30") == true ||
+            leaf.issuerX500Principal.name.contains("Droid CA", ignoreCase = true)
+
+        val kind = when {
+            hasRkpOid && leafAscii.contains("orange", ignoreCase = true) -> KeyboxCertKind.RKP_ORANGE
+            hasRkpOid && leafAscii.contains("green", ignoreCase = true) -> KeyboxCertKind.RKP_GREEN
+            hasRkpOid -> KeyboxCertKind.RKP_GREEN
+            else -> KeyboxCertKind.OEM_HARDWARE
+        }
+
+        val serials = certs.map { it.serialNumber.toString(16).lowercase(Locale.US) }.distinct()
+
+        KeyboxHealthInfo(
+            parsed = true,
+            certKind = kind,
+            validUntilText = dateFmt.format(Date(notAfterMs)),
+            daysRemaining = daysRem,
+            isExpired = expired,
+            serialsHex = serials,
+            crlStatus = KeyboxCrlStatus.UNCHECKED,
+        )
+    }.getOrDefault(KeyboxHealthInfo())
+
+    /**
+     * Checks local Keybox certificate serials against Google's official Key Attestation CRL.
+     */
+    fun checkKeyboxCrlOnline(current: KeyboxHealthInfo): KeyboxHealthInfo {
+        if (!current.parsed || current.serialsHex.isEmpty()) return current
+        val status = runCatching {
+            val req = Request.Builder()
+                .url(GOOGLE_CRL_URL)
+                .header("User-Agent", "KernelAC/1.0")
+                .build()
+            httpClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@runCatching KeyboxCrlStatus.CHECK_FAILED
+                val body = resp.body.string()
+                val entries = JSONObject(body).optJSONObject("entries")
+                    ?: return@runCatching KeyboxCrlStatus.CHECK_FAILED
+                val revoked = current.serialsHex.any { serial ->
+                    val stripped = serial.trimStart('0').ifEmpty { "0" }
+                    entries.has(serial) || entries.has(stripped)
+                }
+                if (revoked) KeyboxCrlStatus.REVOKED else KeyboxCrlStatus.CLEAN
+            }
+        }.getOrDefault(KeyboxCrlStatus.CHECK_FAILED)
+        return current.copy(crlStatus = status)
+    }
+
     private fun resolveDownloadUrl(component: KacSuiteComponentId): String {
         return try {
             val req = Request.Builder()
@@ -196,21 +363,22 @@ object KacSuiteManager {
         }
     }
 
-    /**
-     * Downloads and installs a single official companion module via ksud, then applies
-     * KernelAC's zero-anomaly auto-tuning.
-     */
     fun installOrEnableComponent(
         component: KacSuiteComponentId,
         onStatus: (String) -> Unit = {},
     ): Result<Boolean> {
-        val current = inspect(true).components.firstOrNull { it.component == component }
+        val report = inspect(true)
+        if (report.nativeTeeIntact && component.isTeeModule) {
+            onStatus("越狱模式原厂 TEE 完整，已跳过 ${component.displayName}")
+            return Result.success(true)
+        }
+        val current = report.components.firstOrNull { it.component == component }
 
-        // If already installed but disabled, simply re-enable and tune!
         if (current != null && current.installed && !current.enabled) {
+            val targetId = current.matchedModuleId.ifBlank { component.moduleId }
             onStatus("正在启用 ${component.displayName}…")
             val ok = KsuCli.SHELL.newJob()
-                .add("rm -f /data/adb/modules/${component.moduleId}/disable /data/adb/modules/${component.moduleId}/remove")
+                .add("rm -f /data/adb/modules/$targetId/disable /data/adb/modules/$targetId/remove")
                 .exec().isSuccess
             if (ok) {
                 autoTuneSuite()
@@ -265,17 +433,13 @@ object KacSuiteManager {
         }
     }
 
-    /**
-     * Installs all missing (or re-enables disabled) components in the official companion suite.
-     * Returns pair of (installedCount, requiresReboot).
-     */
     fun initializeSuite(
         includeOptional: Boolean = true,
         onProgress: (String) -> Unit = {},
     ): Result<Pair<Int, Boolean>> {
         val report = inspect(true)
         val targets = report.components
-            .filter { !it.active && (includeOptional || it.component.requiredForCore) }
+            .filter { !it.satisfied && (includeOptional || it.component.requiredForCore) }
             .map { it.component }
 
         if (targets.isEmpty()) {
@@ -301,13 +465,6 @@ object KacSuiteManager {
         return Result.success(successCount to (successCount > 0))
     }
 
-    /**
-     * Applies KernelAC's battle-tested zero-anomaly tuning across installed companion modules:
-     * 1. Zygisk Next: enforce_denylist=0 so KernelAC kernel_umount handles unmounts cleanly
-     * 2. AlwaysStrong: align patch_system/vendor/boot to device's real stock security_patch
-     * 3. KernelAC Env Guard: enable selinux_hide, AVC dontaudit, Scene netns, Tmp 0771
-     * 4. HMA-OSS: sync shielded apps + io.kac.core + com.tencent.soter.soterserver
-     */
     fun autoTuneSuite(): Boolean {
         val tuneCmd = """
             # 1. Zygisk Next: disable duplicate enforce_denylist (let KernelAC kernel_umount work cleanly)
@@ -343,10 +500,6 @@ object KacSuiteManager {
         return ok
     }
 
-    /**
-     * Imports a user-selected keybox.xml into /data/adb/tricky_store/keybox.xml
-     * with XML sanity validation and automatic backup of any previous keybox.
-     */
     fun importKeybox(context: Context, uri: Uri): Result<Long> {
         return runCatching {
             val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }

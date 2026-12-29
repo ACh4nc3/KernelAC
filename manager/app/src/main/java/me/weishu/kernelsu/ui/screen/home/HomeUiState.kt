@@ -40,6 +40,7 @@ data class HomeUiState(
     val migrationState: KacMigrationUiState = KacMigrationUiState(),
     val superuserCount: Int = 0,
     val activeModuleCount: Int = 0,
+    val suitePromptDismissed: Boolean = false,
 ) {
     val isSELinuxPermissive: Boolean
         get() = systemInfo.selinuxStatus == "Permissive"
@@ -51,7 +52,7 @@ data class HomeUiState(
         get() = isManager &&
                 lkmMode == true &&
                 isLkmBundled &&
-                ksuVersion?.toLong() != currentManagerVersionCode &&
+                (ksuVersion?.toLong() ?: Long.MAX_VALUE) < currentManagerVersionCode &&
                 !requiresNewKernel &&
                 !requiresNewManager
 
@@ -90,4 +91,5 @@ data class HomeActions(
     val onRebootAfterMigration: () -> Unit = {},
     val onOpenTelegram: () -> Unit = {},
     val onOpenAbout: () -> Unit = {},
+    val onDismissSuitePrompt: () -> Unit = {},
 )

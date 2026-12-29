@@ -99,6 +99,7 @@ fun HomePager(
         onOpenAbout = {
             navigator.push(Route.About)
         },
+        onDismissSuitePrompt = viewModel::dismissSuitePrompt,
     )
 
     when (LocalUiMode.current) {

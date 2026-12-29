@@ -380,11 +380,34 @@ start_daemons
             echo "BOOT=${'$'}([ ! -f ${KacShieldScope.STEALTH_DISABLED_PATH} ] || [ -f $GUARD_SCRIPT_PATH ] || [ -f $LEGACY_SCRIPT_PATH ] && echo 1 || echo 0)"
             echo "SHIELD_CNT=${'$'}([ -f ${KacShieldScope.SHIELD_APPS_PATH} ] && grep -cve '^\s*$' ${KacShieldScope.SHIELD_APPS_PATH} 2>/dev/null || echo 0)"
             MISSING=0
-            for m in zygisksu tricky_store hma_oss_zygisk; do
-              if [ ! -d "/data/adb/modules/${'$'}m" ] || [ -f "/data/adb/modules/${'$'}m/disable" ] || [ -f "/data/adb/modules/${'$'}m/remove" ]; then
-                MISSING=${'$'}((MISSING + 1))
+            HAS_ZYGISK=0
+            for m in zygisksu rezygisk neozygisk zygisk_next brezygisk; do
+              if [ -d "/data/adb/modules/${'$'}m" ] && [ ! -f "/data/adb/modules/${'$'}m/disable" ] && [ ! -f "/data/adb/modules/${'$'}m/remove" ]; then
+                HAS_ZYGISK=1; break
               fi
             done
+            [ "${'$'}HAS_ZYGISK" = "0" ] && MISSING=${'$'}((MISSING + 1))
+
+            HAS_HMA=0
+            for m in hma_oss_zygisk hma_oss zygisk_hma; do
+              if [ -d "/data/adb/modules/${'$'}m" ] && [ ! -f "/data/adb/modules/${'$'}m/disable" ] && [ ! -f "/data/adb/modules/${'$'}m/remove" ]; then
+                HAS_HMA=1; break
+              fi
+            done
+            if [ "${'$'}HAS_HMA" = "0" ] && ls /data/misc/hide_my_applist_*/config.json >/dev/null 2>&1; then
+              HAS_HMA=1
+            fi
+            [ "${'$'}HAS_HMA" = "0" ] && MISSING=${'$'}((MISSING + 1))
+
+            if [ "${if (runCatching { Natives.isLateLoadMode }.getOrDefault(false)) "0" else "1"}" = "1" ]; then
+              HAS_TEE=0
+              for m in tricky_store tricky_store_oss teesimulator teesimulator_rs ohmykeymint alwaysstrong; do
+                if [ -d "/data/adb/modules/${'$'}m" ] && [ ! -f "/data/adb/modules/${'$'}m/disable" ] && [ ! -f "/data/adb/modules/${'$'}m/remove" ]; then
+                  HAS_TEE=1; break
+                fi
+              done
+              [ "${'$'}HAS_TEE" = "0" ] && MISSING=${'$'}((MISSING + 1))
+            fi
             echo "SUITE_MISS=${'$'}MISSING"
         """.trimIndent()
 

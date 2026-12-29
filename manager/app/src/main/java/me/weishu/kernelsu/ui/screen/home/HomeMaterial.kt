@@ -39,6 +39,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -180,11 +181,27 @@ fun HomePagerMaterial(
                     if (state.showRootWarning) {
                         WarningCard(stringResource(id = R.string.grant_root_failed))
                     }
-                    if (state.envReport.hasRoot && state.envReport.suiteMissingCoreCount > 0) {
+                    if (state.envReport.hasRoot && state.envReport.suiteMissingCoreCount > 0 && !state.suitePromptDismissed) {
                         WarningCard(
                             message = stringResource(R.string.kac_home_suite_init_prompt, state.envReport.suiteMissingCoreCount),
                             level = WarningLevel.Notice,
                             onClick = actions.onOpenShieldScope,
+                            action = {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(Color.Black.copy(alpha = 0.12f))
+                                        .clickable(onClick = actions.onDismissSuitePrompt)
+                                        .padding(5.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = stringResource(R.string.kac_dismiss_banner),
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            },
                         )
                     }
 
@@ -1528,7 +1545,8 @@ private fun TelegramChannelCardMaterial(
 private fun WarningCard(
     message: String,
     level: WarningLevel = WarningLevel.Error,
-    onClick: (() -> Unit)? = null
+    onClick: (() -> Unit)? = null,
+    action: (@Composable () -> Unit)? = null,
 ) {
     val containerColor = when (level) {
         WarningLevel.Error -> MaterialTheme.colorScheme.errorContainer
@@ -1538,13 +1556,17 @@ private fun WarningCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 text = message,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.contentColorFor(containerColor)
+                color = MaterialTheme.colorScheme.contentColorFor(containerColor),
+                modifier = if (action != null) Modifier.weight(1f).padding(end = 8.dp) else Modifier,
             )
+            action?.invoke()
         }
     }
     if (onClick != null) {

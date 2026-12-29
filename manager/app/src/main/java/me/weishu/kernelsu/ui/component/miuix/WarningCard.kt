@@ -46,7 +46,8 @@ fun WarningCard(
         ) {
             Text(
                 text = message,
-                fontSize = 14.sp
+                fontSize = 14.sp,
+                modifier = if (action != null) Modifier.weight(1f).padding(end = 8.dp) else Modifier,
             )
             action?.invoke()
         }

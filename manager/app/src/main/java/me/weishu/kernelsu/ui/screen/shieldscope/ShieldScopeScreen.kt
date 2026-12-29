@@ -30,6 +30,7 @@ data class ShieldScopeActions(
     val onInstallComponent: (KacSuiteComponentId) -> Unit,
     val onAutoTuneSuite: () -> Unit,
     val onImportKeybox: () -> Unit,
+    val onCheckKeyboxCrl: () -> Unit,
     val onRebootDevice: () -> Unit,
 )
 
@@ -65,6 +66,7 @@ fun ShieldScopeScreen() {
         onInstallComponent = viewModel::installSingleComponent,
         onAutoTuneSuite = viewModel::autoTuneSuite,
         onImportKeybox = { keyboxPicker.launch(arrayOf("text/xml", "application/xml", "*/*")) },
+        onCheckKeyboxCrl = viewModel::checkKeyboxCrl,
         onRebootDevice = { reboot() },
     )
 

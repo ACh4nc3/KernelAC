@@ -534,4 +534,18 @@
     <string name="kac_theme_export_failed">导出主题配置失败</string>
     <string name="kac_theme_import_success">主题配置已导入并生效</string>
     <string name="kac_theme_import_failed">无效的主题配置文件</string>
+    <string name="kac_dismiss_banner">忽略提示</string>
+    <string name="kac_jailbreak_native_tee_badge">越狱 · 原厂 TEE 完整</string>
+    <string name="kac_suite_native_tee_skip">原厂完整免装</string>
+    <string name="kac_keybox_native_tee_ok">当前处于越狱模式，原厂硬件 TEE 完整，无需替换 Keybox</string>
+    <string name="kac_kb_kind_oem">OEM 硬件证书</string>
+    <string name="kac_kb_kind_rkp_green">RKP 绿锁</string>
+    <string name="kac_kb_kind_rkp_orange">RKP 橙锁(orange)</string>
+    <string name="kac_kb_expired">已过期 (%1$s)</string>
+    <string name="kac_kb_days_left">剩余 %1$d 天</string>
+    <string name="kac_kb_crl_clean">未吊销</string>
+    <string name="kac_kb_crl_revoked">已吊销</string>
+    <string name="kac_kb_crl_err">校验失败</string>
+    <string name="kac_kb_check_crl">联网校验</string>
+    <string name="kac_kb_checking_crl">校验中…</string>
 </resources>

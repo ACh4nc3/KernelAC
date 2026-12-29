@@ -118,6 +118,11 @@ class HomeViewModel(
         }
     }
 
+    fun dismissSuitePrompt() {
+        settingsRepo.dismissSuitePrompt = true
+        _uiState.update { it.copy(suitePromptDismissed = true) }
+    }
+
     fun openMigrationConfirm() {
         _uiState.update {
             it.copy(
@@ -258,6 +263,7 @@ class HomeViewModel(
             migrationInfo = migrationInfo,
             superuserCount = suCount,
             activeModuleCount = modCount,
+            suitePromptDismissed = settingsRepo.dismissSuitePrompt,
         )
     }
 }

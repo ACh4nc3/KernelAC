@@ -131,6 +131,10 @@ class SettingsRepositoryImpl : SettingsRepository {
         get() = prefs.getInt("custom_background_scrim_percent", 30).coerceIn(-60, 80)
         set(value) = prefs.edit { putInt("custom_background_scrim_percent", value.coerceIn(-60, 80)) }
 
+    override var dismissSuitePrompt: Boolean
+        get() = prefs.getBoolean("dismiss_suite_prompt", false)
+        set(value) = prefs.edit { putBoolean("dismiss_suite_prompt", value) }
+
     override var enableWebDebugging: Boolean
         get() = prefs.getBoolean("enable_web_debugging", false)
         set(value) = prefs.edit { putBoolean("enable_web_debugging", value) }

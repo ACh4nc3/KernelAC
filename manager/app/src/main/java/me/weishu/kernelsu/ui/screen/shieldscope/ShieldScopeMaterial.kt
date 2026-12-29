@@ -59,6 +59,8 @@ import me.weishu.kernelsu.ui.component.material.ExpressiveScaffold
 import me.weishu.kernelsu.ui.component.material.TopBarBackButton
 import me.weishu.kernelsu.ui.component.material.expressiveTopAppBarColors
 import me.weishu.kernelsu.ui.theme.isInDarkTheme
+import me.weishu.kernelsu.ui.util.KeyboxCertKind
+import me.weishu.kernelsu.ui.util.KeyboxCrlStatus
 import me.weishu.kernelsu.ui.viewmodel.ShieldAppItem
 import me.weishu.kernelsu.ui.viewmodel.ShieldFilterMode
 import me.weishu.kernelsu.ui.viewmodel.ShieldScopeUiState
@@ -431,6 +433,21 @@ private fun CloudSuiteCardMaterial(
                             color = statusFg,
                         )
                     }
+                    if (suite.nativeTeeIntact) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(emerald.copy(alpha = if (isDark) 0.18f else 0.12f))
+                                .padding(horizontal = 8.dp, vertical = 3.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.kac_jailbreak_native_tee_badge),
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = emerald,
+                            )
+                        }
+                    }
                 }
 
                 if (suite.hasRoot) {
@@ -466,15 +483,21 @@ private fun CloudSuiteCardMaterial(
                 suite.components.forEach { comp ->
                     val dot = when {
                         !suite.hasRoot -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
-                        comp.active -> emerald
+                        comp.satisfied -> emerald
                         else -> amber
+                    }
+                    val label = when {
+                        comp.skippedForNativeTee -> "${comp.component.displayName} · ${stringResource(R.string.kac_suite_native_tee_skip)}"
+                        comp.active -> comp.component.displayName
+                        comp.installed -> "${comp.component.displayName} · 未启用"
+                        else -> "${comp.component.displayName} · 安装"
                     }
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(12.dp))
                             .background(fieldBg)
                             .clickable(
-                                enabled = suite.hasRoot && !state.isSuiteBusy && !comp.active,
+                                enabled = suite.hasRoot && !state.isSuiteBusy && !comp.satisfied,
                                 onClick = { actions.onInstallComponent(comp.component) },
                             )
                             .padding(horizontal = 10.dp, vertical = 7.dp),
@@ -488,38 +511,26 @@ private fun CloudSuiteCardMaterial(
                                 .background(dot)
                         )
                         Text(
-                            text = if (comp.active) {
-                                comp.component.displayName
-                            } else if (comp.installed) {
-                                "${comp.component.displayName} · 未启用"
-                            } else {
-                                "${comp.component.displayName} · 安装"
-                            },
+                            text = label,
                             fontSize = 11.5.sp,
                         )
                     }
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                val kbText = if (suite.keyboxExists) {
-                    stringResource(R.string.kac_keybox_ready, (suite.keyboxSizeBytes / 1024L).coerceAtLeast(1L))
-                } else {
-                    stringResource(R.string.kac_keybox_missing)
-                }
-                Text(
-                    text = kbText,
-                    fontSize = 12.sp,
-                    color = if (suite.keyboxExists) MaterialTheme.colorScheme.onSurfaceVariant else amber,
-                    modifier = Modifier.weight(1f).padding(end = 8.dp),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val redAlert = Color(0xFFFF453A)
+            if (suite.nativeTeeIntact) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = stringResource(R.string.kac_keybox_native_tee_ok),
+                        fontSize = 12.sp,
+                        color = emerald,
+                        modifier = Modifier.weight(1f),
+                    )
                     if (state.suiteNeedsReboot) {
                         Box(
                             modifier = Modifier
@@ -536,21 +547,108 @@ private fun CloudSuiteCardMaterial(
                             )
                         }
                     }
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(fieldBg)
-                            .clickable(
-                                enabled = suite.hasRoot && !state.isSuiteBusy,
-                                onClick = actions.onImportKeybox,
+                }
+            } else {
+                val health = suite.keyboxHealth
+                val kbText = if (!suite.keyboxExists) {
+                    stringResource(R.string.kac_keybox_missing)
+                } else if (health.parsed) {
+                    val kindText = when (health.certKind) {
+                        KeyboxCertKind.OEM_HARDWARE -> stringResource(R.string.kac_kb_kind_oem)
+                        KeyboxCertKind.RKP_GREEN -> stringResource(R.string.kac_kb_kind_rkp_green)
+                        KeyboxCertKind.RKP_ORANGE -> stringResource(R.string.kac_kb_kind_rkp_orange)
+                        KeyboxCertKind.UNKNOWN -> "Keybox"
+                    }
+                    val expiryText = if (health.isExpired) {
+                        stringResource(R.string.kac_kb_expired, health.validUntilText)
+                    } else {
+                        stringResource(R.string.kac_kb_days_left, health.daysRemaining)
+                    }
+                    val crlText = when (health.crlStatus) {
+                        KeyboxCrlStatus.CLEAN -> " · ${stringResource(R.string.kac_kb_crl_clean)}"
+                        KeyboxCrlStatus.REVOKED -> " · ${stringResource(R.string.kac_kb_crl_revoked)}"
+                        KeyboxCrlStatus.CHECK_FAILED -> " · ${stringResource(R.string.kac_kb_crl_err)}"
+                        KeyboxCrlStatus.UNCHECKED -> ""
+                    }
+                    "$kindText · $expiryText$crlText"
+                } else {
+                    stringResource(R.string.kac_keybox_ready, (suite.keyboxSizeBytes / 1024L).coerceAtLeast(1L))
+                }
+                val kbColor = when {
+                    !suite.keyboxExists -> amber
+                    health.parsed && (health.isExpired || health.crlStatus == KeyboxCrlStatus.REVOKED) -> redAlert
+                    health.parsed && health.certKind == KeyboxCertKind.RKP_ORANGE -> amber
+                    health.parsed && health.crlStatus == KeyboxCrlStatus.CLEAN -> emerald
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = kbText,
+                        fontSize = 12.sp,
+                        color = kbColor,
+                        modifier = Modifier.weight(1f).padding(end = 8.dp),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (state.suiteNeedsReboot) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(amber.copy(alpha = if (isDark) 0.22f else 0.16f))
+                                    .clickable(onClick = actions.onRebootDevice)
+                                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.kac_suite_reboot_now),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = amber,
+                                )
+                            }
+                        }
+                        if (suite.keyboxExists) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(fieldBg)
+                                    .clickable(
+                                        enabled = suite.hasRoot && !state.isCheckingKeyboxCrl && !state.isSuiteBusy,
+                                        onClick = actions.onCheckKeyboxCrl,
+                                    )
+                                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(
+                                        if (state.isCheckingKeyboxCrl) R.string.kac_kb_checking_crl
+                                        else R.string.kac_kb_check_crl
+                                    ),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(fieldBg)
+                                .clickable(
+                                    enabled = suite.hasRoot && !state.isSuiteBusy,
+                                    onClick = actions.onImportKeybox,
+                                )
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.kac_keybox_import),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
                             )
-                            .padding(horizontal = 11.dp, vertical = 5.dp),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.kac_keybox_import),
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Medium,
-                        )
+                        }
                     }
                 }
             }
