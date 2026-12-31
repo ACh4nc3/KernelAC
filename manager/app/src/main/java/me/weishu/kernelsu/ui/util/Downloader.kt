@@ -10,6 +10,9 @@ import me.weishu.kernelsu.data.registry.ExpectedFile
 import me.weishu.kernelsu.ksuApp
 import me.weishu.kernelsu.ui.util.module.LatestVersionInfo
 import okhttp3.Request
+import org.jsoup.Jsoup
+import org.jsoup.nodes.Element
+import org.jsoup.nodes.TextNode
 
 /**
  * @author weishu
@@ -88,25 +91,30 @@ private suspend fun checkNewVersionViaApi(): LatestVersionInfo {
 
 /**
  * Rate-limit-free fallback when api.github.com returns HTTP 403 on shared proxy IPs.
- * Resolves the latest release tag via github.com redirect and parses expanded_assets HTML.
+ * Resolves the latest release tag and full markdown changelog from github.com HTML,
+ * then parses expanded_assets for the APK download URL.
  */
 private suspend fun checkNewVersionViaWebFallback(): LatestVersionInfo = withContext(Dispatchers.IO) {
     val latestUrl = "https://github.com/ACh4nc3/KernelAC/releases/latest"
-    val tag = runCatching {
+    val (tag, releasePageHtml) = runCatching {
         KacNetMirror.executeWithFallback(ksuApp.updateHttpClient, listOf(latestUrl)) { resp, _ ->
             val finalUrl = resp.request.url.toString()
+            val body = resp.body.string()
             val marker = "/releases/tag/"
             val idx = finalUrl.indexOf(marker)
-            if (idx >= 0) {
+            val resolvedTag = if (idx >= 0) {
                 finalUrl.substring(idx + marker.length).substringBefore('?').substringBefore('#')
             } else {
-                // Mirror proxy may return HTML containing /releases/tag/vX.Y.Z without redirecting
-                val body = resp.body.string()
                 Regex("/ACh4nc3/KernelAC/releases/tag/(v[0-9A-Za-z._-]+)").find(body)?.groupValues?.getOrNull(1).orEmpty()
             }
+            resolvedTag to body
         }
-    }.getOrDefault("")
+    }.getOrDefault("" to "")
     if (tag.isBlank()) return@withContext LatestVersionInfo()
+
+    val parsedChangelog = runCatching {
+        extractChangelogFromReleaseHtml(releasePageHtml)
+    }.getOrNull().orEmpty().ifBlank { "KernelAC $tag" }
 
     val assetsUrl = "https://github.com/ACh4nc3/KernelAC/releases/expanded_assets/$tag"
     val html = runCatching {
@@ -126,8 +134,63 @@ private suspend fun checkNewVersionViaWebFallback(): LatestVersionInfo = withCon
         return@withContext LatestVersionInfo(
             versionCode = code,
             downloadUrl = KacNetMirror.preferredDownloadUrl("https://github.com$path"),
-            changelog = "KernelAC $tag",
+            changelog = parsedChangelog,
         )
     }
     LatestVersionInfo()
+}
+
+private fun extractChangelogFromReleaseHtml(html: String): String {
+    if (html.isBlank()) return ""
+    val doc = Jsoup.parse(html)
+    val md = doc.selectFirst("div.markdown-body") ?: return ""
+    val sb = StringBuilder()
+
+    fun appendInline(el: Element) {
+        for (node in el.childNodes()) {
+            when (node) {
+                is TextNode -> sb.append(node.text())
+                is Element -> when (node.normalName()) {
+                    "code" -> sb.append('`').append(node.text()).append('`')
+                    "strong", "b" -> sb.append("**").append(node.text()).append("**")
+                    "br" -> sb.append('\n')
+                    "ul", "ol" -> {} // handled by block walker
+                    else -> appendInline(node)
+                }
+            }
+        }
+    }
+
+    fun walkBlock(el: Element, indent: Int = 0) {
+        for (child in el.children()) {
+            when (child.normalName()) {
+                "h1", "h2", "h3", "h4" -> {
+                    val level = child.normalName().removePrefix("h").toIntOrNull()?.coerceIn(1, 4) ?: 2
+                    sb.append("#".repeat(level)).append(' ').append(child.text().trim()).append("\n\n")
+                }
+                "p" -> {
+                    appendInline(child)
+                    sb.append("\n\n")
+                }
+                "ul", "ol" -> {
+                    for (li in child.children()) {
+                        if (li.normalName() != "li") continue
+                        sb.append("  ".repeat(indent)).append("- ")
+                        appendInline(li)
+                        sb.append('\n')
+                        for (sub in li.children()) {
+                            if (sub.normalName() == "ul" || sub.normalName() == "ol") {
+                                walkBlock(sub, indent + 1)
+                            }
+                        }
+                    }
+                    sb.append('\n')
+                }
+                else -> walkBlock(child, indent)
+            }
+        }
+    }
+
+    walkBlock(md)
+    return sb.toString().replace(Regex("\n{3,}"), "\n\n").trim()
 }

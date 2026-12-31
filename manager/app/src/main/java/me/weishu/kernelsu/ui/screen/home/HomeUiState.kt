@@ -52,11 +52,19 @@ data class HomeUiState(
     val showGkiWarning: Boolean
         get() = ksuVersion != null && lkmMode == false
 
+    // Exact KSU_VERSION compiled into the bundled LKM (.ko) inside libksud.so.
+    // Comparing against currentManagerVersionCode causes an infinite false update loop
+    // whenever manager-only commits bump versionCode without recompiling the kernel LKM.
+    private companion object {
+        const val BUNDLED_LKM_VERSION_CODE = 32798L
+    }
+
     val showLkmUpdate: Boolean
         get() = isManager &&
                 lkmMode == true &&
                 isLkmBundled &&
-                (ksuVersion?.toLong() ?: Long.MAX_VALUE) < currentManagerVersionCode &&
+                !isLateLoadMode &&
+                (ksuVersion?.toLong() ?: Long.MAX_VALUE) < BUNDLED_LKM_VERSION_CODE &&
                 !requiresNewKernel &&
                 !requiresNewManager
 
