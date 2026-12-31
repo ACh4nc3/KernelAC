@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.system.OsConstants
 import android.widget.Toast
+import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.materialkolor.dynamiccolor.ColorSpec
@@ -21,12 +22,19 @@ import me.weishu.kernelsu.data.repository.SettingsRepositoryImpl
 import me.weishu.kernelsu.ksuApp
 import me.weishu.kernelsu.ui.UiMode
 import me.weishu.kernelsu.ui.screen.settings.SettingsUiState
+import me.weishu.kernelsu.ui.theme.AnimeArtChannel
 import me.weishu.kernelsu.ui.theme.ColorMode
+import me.weishu.kernelsu.ui.theme.KacFontStore
 import me.weishu.kernelsu.ui.theme.KacThemeConfigBackup
 import me.weishu.kernelsu.ui.theme.KacThemePreset
+import me.weishu.kernelsu.ui.theme.KacThemeStore
+import me.weishu.kernelsu.ui.theme.KacUiSkin
 import me.weishu.kernelsu.ui.theme.KacWallpaperStore
 import me.weishu.kernelsu.ui.theme.PaletteStyle
+import me.weishu.kernelsu.ui.util.KacAppIconManager
+import me.weishu.kernelsu.ui.util.KacBackupManager
 import me.weishu.kernelsu.ui.util.KacEnvGuard
+import me.weishu.kernelsu.ui.util.KacLauncherIcon
 
 class SettingsViewModel(
     private val repo: SettingsRepository = SettingsRepositoryImpl()
@@ -59,6 +67,12 @@ class SettingsViewModel(
             val cardBackgroundAlphaPercent = repo.cardBackgroundAlphaPercent
             val customBackgroundBlurPercent = repo.customBackgroundBlurPercent
             val customBackgroundScrimPercent = repo.customBackgroundScrimPercent
+            val homeBannerPath = repo.homeBannerPath
+            val homeBannerUpdatedAt = repo.homeBannerUpdatedAt
+            val customFontPath = repo.customFontPath
+            val customFontUpdatedAt = repo.customFontUpdatedAt
+            val launcherIconId = KacAppIconManager.getCurrentIcon(ksuApp).id
+            val updateMirrorMode = repo.updateMirrorMode
             val enableWebDebugging = repo.enableWebDebugging
             val colorStyle = repo.colorStyle
             val colorSpec = repo.colorSpec
@@ -101,6 +115,7 @@ class SettingsViewModel(
             }
             val isDefaultUmountModules = repo.isDefaultUmountModules()
             val uiMode = repo.uiMode
+            val uiSkin = KacUiSkin.fromId(repo.uiSkin)
             val autoJailbreak = repo.autoJailbreak
             val useSoftReboot = repo.useSoftReboot
             val isLateLoadMode = Natives.isLateLoadMode
@@ -111,6 +126,7 @@ class SettingsViewModel(
             _uiState.update {
                 it.copy(
                     uiMode = uiMode,
+                    uiSkin = uiSkin,
                     checkUpdate = checkUpdate,
                     checkModuleUpdate = checkModuleUpdate,
                     themeMode = themeMode,
@@ -130,6 +146,12 @@ class SettingsViewModel(
                     cardBackgroundAlphaPercent = cardBackgroundAlphaPercent,
                     customBackgroundBlurPercent = customBackgroundBlurPercent,
                     customBackgroundScrimPercent = customBackgroundScrimPercent,
+                    homeBannerPath = homeBannerPath,
+                    homeBannerUpdatedAt = homeBannerUpdatedAt,
+                    customFontPath = customFontPath,
+                    customFontUpdatedAt = customFontUpdatedAt,
+                    launcherIconId = launcherIconId,
+                    updateMirrorMode = updateMirrorMode,
                     enableWebDebugging = enableWebDebugging,
                     colorStyle = colorStyle,
                     colorSpec = colorSpec,
@@ -195,6 +217,237 @@ class SettingsViewModel(
     fun setCheckModuleUpdate(enabled: Boolean) {
         repo.checkModuleUpdate = enabled
         _uiState.update { it.copy(checkModuleUpdate = enabled) }
+    }
+
+    fun setUpdateMirrorMode(mode: String) {
+        repo.updateMirrorMode = mode
+        _uiState.update { it.copy(updateMirrorMode = mode) }
+    }
+
+    fun setAnimeChannel(channel: AnimeArtChannel) {
+        _uiState.update { it.copy(selectedAnimeChannel = channel) }
+    }
+
+    fun applyUiSkin(context: Context, skin: KacUiSkin) {
+        val accentArgb = skin.accentColor.toArgb()
+        val currentUiMode = repo.uiMode
+        val modeVal = when {
+            skin == KacUiSkin.NATIVE -> 0
+            currentUiMode == UiMode.Material.value -> if (skin.prefersDark == true) ColorMode.DARK.value else ColorMode.LIGHT.value
+            skin.prefersDark == true -> ColorMode.MONET_DARK.value
+            else -> ColorMode.MONET_LIGHT.value
+        }
+        repo.uiSkin = skin.id
+        repo.themeMode = modeVal
+        repo.miuixMonet = skin.isAcg
+        repo.miuixPureBlack = false
+        repo.keyColor = if (skin.isAcg) accentArgb else 0
+        repo.colorStyle = if (skin.isAcg) PaletteStyle.Expressive.name else PaletteStyle.TonalSpot.name
+        repo.cardBackgroundAlphaPercent = skin.defaultCardAlphaPercent
+        if (!skin.isAcg) {
+            repo.customBackgroundBlurPercent = 20
+        } else {
+            repo.customBackgroundBlurPercent = 0
+            repo.customBackgroundScrimPercent = if (skin.prefersDark == true) 30 else 8
+        }
+        _uiState.update {
+            it.copy(
+                uiSkin = skin,
+                selectedAnimeChannel = skin.defaultChannel,
+                themeMode = modeVal,
+                miuixMonet = skin.isAcg,
+                miuixPureBlack = false,
+                keyColor = if (skin.isAcg) accentArgb else 0,
+                colorStyle = if (skin.isAcg) PaletteStyle.Expressive.name else PaletteStyle.TonalSpot.name,
+                cardBackgroundAlphaPercent = skin.defaultCardAlphaPercent,
+                customBackgroundBlurPercent = if (skin.isAcg) 0 else 20,
+                customBackgroundScrimPercent = if (skin.isAcg) (if (skin.prefersDark == true) 30 else 8) else it.customBackgroundScrimPercent,
+            )
+        }
+        // If user activates an ACG skin and has no wallpaper yet, fetch a real HD anime illustration automatically
+        if (skin.isAcg && repo.customBackgroundPath.isEmpty() && !_uiState.value.isFetchingAnimeArt) {
+            fetchAnimeWallpaper(context, keepSkinColor = true)
+        }
+    }
+
+    fun fetchAnimeWallpaper(context: Context, keepSkinColor: Boolean = false) {
+        if (_uiState.value.isFetchingAnimeArt) return
+        val channel = _uiState.value.selectedAnimeChannel
+        val currentSkin = _uiState.value.uiSkin
+        viewModelScope.launch {
+            _uiState.update { it.copy(isFetchingAnimeArt = true) }
+            val res = withContext(Dispatchers.IO) {
+                KacThemeStore.fetchAnimeArtwork(context, channel, asHomeBanner = false)
+            }
+            res.fold(
+                onSuccess = { art ->
+                    val ts = System.currentTimeMillis()
+                    val activeSkin = if (currentSkin.isAcg) currentSkin else KacUiSkin.SAKURA_GLASS
+                    val currentUiMode = repo.uiMode
+                    val dark = if (keepSkinColor && activeSkin.prefersDark != null) activeSkin.prefersDark else !art.isLightBackdrop
+                    val modeVal = if (currentUiMode == UiMode.Material.value) {
+                        if (dark) ColorMode.DARK.value else ColorMode.LIGHT.value
+                    } else {
+                        if (dark) ColorMode.MONET_DARK.value else ColorMode.MONET_LIGHT.value
+                    }
+                    val chosenKey = if (keepSkinColor) activeSkin.accentColor.toArgb() else art.dominantAccentColor
+                    repo.uiSkin = activeSkin.id
+                    repo.miuixMonet = true
+                    repo.miuixPureBlack = false
+                    repo.themeMode = modeVal
+                    repo.keyColor = chosenKey
+                    repo.colorStyle = PaletteStyle.Expressive.name
+                    repo.customBackgroundPath = art.filePath
+                    repo.customBackgroundUpdatedAt = ts
+                    repo.customBackgroundBlurPercent = 0
+                    repo.customBackgroundScrimPercent = if (dark) 30 else 8
+                    repo.cardBackgroundAlphaPercent = activeSkin.defaultCardAlphaPercent
+                    _uiState.update {
+                        it.copy(
+                            uiSkin = activeSkin,
+                            isFetchingAnimeArt = false,
+                            miuixMonet = true,
+                            miuixPureBlack = false,
+                            themeMode = modeVal,
+                            keyColor = chosenKey,
+                            colorStyle = PaletteStyle.Expressive.name,
+                            customBackgroundPath = art.filePath,
+                            customBackgroundUpdatedAt = ts,
+                            customBackgroundBlurPercent = 0,
+                            customBackgroundScrimPercent = if (dark) 30 else 8,
+                            cardBackgroundAlphaPercent = activeSkin.defaultCardAlphaPercent,
+                        )
+                    }
+                    Toast.makeText(context, "已切换随机插画", Toast.LENGTH_SHORT).show()
+                },
+                onFailure = { e ->
+                    _uiState.update { it.copy(isFetchingAnimeArt = false) }
+                    Toast.makeText(context, e.message ?: "获取插画失败", Toast.LENGTH_SHORT).show()
+                }
+            )
+        }
+    }
+
+    fun fetchAnimeHomeBanner(context: Context) {
+        if (_uiState.value.isFetchingAnimeArt) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isFetchingAnimeArt = true) }
+            val res = withContext(Dispatchers.IO) {
+                KacThemeStore.fetchAnimeArtwork(context, AnimeArtChannel.ANIME_WIDE, asHomeBanner = true)
+            }
+            res.fold(
+                onSuccess = { art ->
+                    val ts = System.currentTimeMillis()
+                    repo.homeBannerPath = art.filePath
+                    repo.homeBannerUpdatedAt = ts
+                    _uiState.update {
+                        it.copy(
+                            isFetchingAnimeArt = false,
+                            homeBannerPath = art.filePath,
+                            homeBannerUpdatedAt = ts,
+                        )
+                    }
+                    Toast.makeText(context, "已更新首页二次元头图", Toast.LENGTH_SHORT).show()
+                },
+                onFailure = { e ->
+                    _uiState.update { it.copy(isFetchingAnimeArt = false) }
+                    Toast.makeText(context, e.message ?: "获取头图失败", Toast.LENGTH_SHORT).show()
+                }
+            )
+        }
+    }
+
+    fun pickLocalHomeBanner(context: Context, uri: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val saved = KacThemeStore.saveHomeBannerFromUri(context, uri)
+            if (saved != null) {
+                val ts = System.currentTimeMillis()
+                repo.homeBannerPath = saved
+                repo.homeBannerUpdatedAt = ts
+                _uiState.update { it.copy(homeBannerPath = saved, homeBannerUpdatedAt = ts) }
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(context, "已设置首页头图", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    fun clearHomeBanner(context: Context) {
+        viewModelScope.launch(Dispatchers.IO) {
+            KacThemeStore.clearHomeBanner(context)
+            val ts = System.currentTimeMillis()
+            repo.homeBannerPath = ""
+            repo.homeBannerUpdatedAt = ts
+            _uiState.update { it.copy(homeBannerPath = "", homeBannerUpdatedAt = ts) }
+        }
+    }
+
+    fun pickCustomFont(context: Context, uri: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val saved = KacFontStore.saveFromUri(context, uri)
+            if (saved != null) {
+                val ts = System.currentTimeMillis()
+                repo.customFontPath = saved
+                repo.customFontUpdatedAt = ts
+                _uiState.update { it.copy(customFontPath = saved, customFontUpdatedAt = ts) }
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(context, "字体已应用", Toast.LENGTH_SHORT).show()
+                }
+            } else {
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(context, "无效字体文件", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    fun clearCustomFont(context: Context) {
+        viewModelScope.launch(Dispatchers.IO) {
+            KacFontStore.clear(context)
+            val ts = System.currentTimeMillis()
+            repo.customFontPath = ""
+            repo.customFontUpdatedAt = ts
+            _uiState.update { it.copy(customFontPath = "", customFontUpdatedAt = ts) }
+            withContext(Dispatchers.Main) {
+                Toast.makeText(context, "已恢复系统字体", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    fun setLauncherIcon(context: Context, icon: KacLauncherIcon) {
+        val ok = KacAppIconManager.applyIcon(context, icon)
+        if (ok) {
+            repo.launcherIconId = icon.id
+            _uiState.update { it.copy(launcherIconId = icon.id) }
+            Toast.makeText(context, "桌面图标已切换", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun exportFullBackup(context: Context, uri: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val res = KacBackupManager.exportToUri(context, uri)
+            withContext(Dispatchers.Main) {
+                val msg = res.fold(
+                    onSuccess = { s -> "备份成功：护盾 ${s.shieldedCount} 项 · 模块快照 ${s.moduleSnapshotCount} 项" },
+                    onFailure = { e -> "备份失败：${e.message ?: "未知错误"}" }
+                )
+                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    fun importFullBackup(context: Context, uri: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val res = KacBackupManager.importFromUri(context, uri)
+            withContext(Dispatchers.Main) {
+                val msg = res.fold(
+                    onSuccess = { s -> "还原成功：护盾 ${s.shieldedCount} 项" },
+                    onFailure = { e -> "还原失败：${e.message ?: "格式无效"}" }
+                )
+                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+            }
+            refresh()
+        }
     }
 
     fun setThemeMode(mode: Int) {
@@ -371,6 +624,8 @@ class SettingsViewModel(
     fun resetThemeToDefault(context: Context) {
         viewModelScope.launch(Dispatchers.IO) {
             KacWallpaperStore.clear(context)
+            KacThemeStore.clearHomeBanner(context)
+            repo.uiSkin = KacUiSkin.NATIVE.id
             repo.themeMode = 0
             repo.miuixMonet = false
             repo.miuixPureBlack = true
@@ -379,11 +634,14 @@ class SettingsViewModel(
             repo.colorSpec = ColorSpec.SpecVersion.SPEC_2025.name
             repo.customBackgroundPath = ""
             repo.customBackgroundUpdatedAt = System.currentTimeMillis()
+            repo.homeBannerPath = ""
+            repo.homeBannerUpdatedAt = repo.customBackgroundUpdatedAt
             repo.cardBackgroundAlphaPercent = 78
             repo.customBackgroundBlurPercent = 20
             repo.customBackgroundScrimPercent = 30
             _uiState.update {
                 it.copy(
+                    uiSkin = KacUiSkin.NATIVE,
                     themeMode = 0,
                     miuixMonet = false,
                     miuixPureBlack = true,
@@ -392,6 +650,8 @@ class SettingsViewModel(
                     colorSpec = ColorSpec.SpecVersion.SPEC_2025.name,
                     customBackgroundPath = "",
                     customBackgroundUpdatedAt = repo.customBackgroundUpdatedAt,
+                    homeBannerPath = "",
+                    homeBannerUpdatedAt = repo.customBackgroundUpdatedAt,
                     cardBackgroundAlphaPercent = 78,
                     customBackgroundBlurPercent = 20,
                     customBackgroundScrimPercent = 30,
@@ -436,49 +696,47 @@ class SettingsViewModel(
 
     fun importThemeConfig(context: Context, uri: Uri) {
         viewModelScope.launch(Dispatchers.IO) {
-            val backup = runCatching {
-                context.contentResolver.openInputStream(uri)?.use { input ->
-                    KacThemeConfigBackup.fromJsonString(input.readBytes().toString(Charsets.UTF_8))
+            val res = KacThemeStore.importThemePackage(context, uri)
+            res.fold(
+                onSuccess = { imported ->
+                    val backup = imported.config
+                    val wallPath = imported.wallpaperPath
+                    val ts = System.currentTimeMillis()
+                    if (backup != null) {
+                        val safeUiMode = if (backup.uiMode == UiMode.Material.value) UiMode.Material.value else UiMode.Miuix.value
+                        repo.uiMode = safeUiMode
+                        repo.themeMode = backup.themeMode
+                        repo.miuixMonet = backup.miuixMonet
+                        repo.miuixPureBlack = backup.miuixPureBlack
+                        repo.keyColor = if (backup.keyColor != 0) backup.keyColor else (imported.extractedAccentColor ?: 0)
+                        repo.colorStyle = backup.colorStyle
+                        repo.colorSpec = backup.colorSpec
+                        repo.enableBlur = backup.enableBlur
+                        repo.enableFloatingBottomBar = backup.enableFloatingBottomBar
+                        repo.cardBackgroundAlphaPercent = backup.cardBackgroundAlphaPercent
+                        repo.customBackgroundBlurPercent = if (wallPath != null) 0 else backup.customBackgroundBlurPercent
+                        repo.customBackgroundScrimPercent = backup.customBackgroundScrimPercent
+                    } else if (imported.extractedAccentColor != null) {
+                        repo.miuixMonet = true
+                        repo.keyColor = imported.extractedAccentColor
+                        repo.customBackgroundBlurPercent = 0
+                        repo.cardBackgroundAlphaPercent = 72
+                    }
+                    if (!wallPath.isNullOrEmpty()) {
+                        repo.customBackgroundPath = wallPath
+                        repo.customBackgroundUpdatedAt = ts
+                    }
+                    refresh()
+                    withContext(Dispatchers.Main) {
+                        Toast.makeText(context, R.string.kac_theme_import_success, Toast.LENGTH_SHORT).show()
+                    }
+                },
+                onFailure = {
+                    withContext(Dispatchers.Main) {
+                        Toast.makeText(context, R.string.kac_theme_import_failed, Toast.LENGTH_SHORT).show()
+                    }
                 }
-            }.getOrNull()
-            if (backup != null) {
-                val safeUiMode = if (backup.uiMode == UiMode.Material.value) UiMode.Material.value else UiMode.Miuix.value
-                repo.uiMode = safeUiMode
-                repo.themeMode = backup.themeMode
-                repo.miuixMonet = backup.miuixMonet
-                repo.miuixPureBlack = backup.miuixPureBlack
-                repo.keyColor = backup.keyColor
-                repo.colorStyle = backup.colorStyle
-                repo.colorSpec = backup.colorSpec
-                repo.enableBlur = backup.enableBlur
-                repo.enableFloatingBottomBar = backup.enableFloatingBottomBar
-                repo.cardBackgroundAlphaPercent = backup.cardBackgroundAlphaPercent
-                repo.customBackgroundBlurPercent = backup.customBackgroundBlurPercent
-                repo.customBackgroundScrimPercent = backup.customBackgroundScrimPercent
-                _uiState.update {
-                    it.copy(
-                        uiMode = safeUiMode,
-                        themeMode = backup.themeMode,
-                        miuixMonet = backup.miuixMonet,
-                        miuixPureBlack = backup.miuixPureBlack,
-                        keyColor = backup.keyColor,
-                        colorStyle = backup.colorStyle,
-                        colorSpec = backup.colorSpec,
-                        enableBlur = backup.enableBlur,
-                        enableFloatingBottomBar = backup.enableFloatingBottomBar,
-                        cardBackgroundAlphaPercent = backup.cardBackgroundAlphaPercent,
-                        customBackgroundBlurPercent = backup.customBackgroundBlurPercent,
-                        customBackgroundScrimPercent = backup.customBackgroundScrimPercent,
-                    )
-                }
-                withContext(Dispatchers.Main) {
-                    Toast.makeText(context, R.string.kac_theme_import_success, Toast.LENGTH_SHORT).show()
-                }
-            } else {
-                withContext(Dispatchers.Main) {
-                    Toast.makeText(context, R.string.kac_theme_import_failed, Toast.LENGTH_SHORT).show()
-                }
-            }
+            )
         }
     }
 

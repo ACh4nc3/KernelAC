@@ -69,6 +69,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import me.weishu.kernelsu.Natives
 import me.weishu.kernelsu.R
+import me.weishu.kernelsu.ui.component.KacSplashOverlay
 import me.weishu.kernelsu.ui.component.bottombar.BottomBar
 import me.weishu.kernelsu.ui.component.bottombar.MainPagerState
 import me.weishu.kernelsu.ui.component.bottombar.NavigationBadgeState
@@ -91,6 +92,10 @@ import me.weishu.kernelsu.ui.screen.about.AboutScreen
 import me.weishu.kernelsu.ui.screen.appprofile.AppProfileScreen
 import me.weishu.kernelsu.ui.screen.colorpalette.ColorPaletteScreen
 import me.weishu.kernelsu.ui.screen.executemoduleaction.ExecuteModuleActionScreen
+import me.weishu.kernelsu.ui.screen.filebox.FileBoxScreen
+import me.weishu.kernelsu.ui.screen.filebox.FileEditorScreen
+import me.weishu.kernelsu.ui.screen.filebox.SqliteViewerScreen
+import me.weishu.kernelsu.ui.screen.filebox.TerminalScreen
 import me.weishu.kernelsu.ui.screen.flash.FlashScreen
 import me.weishu.kernelsu.ui.screen.home.HomePager
 import me.weishu.kernelsu.ui.screen.install.InstallScreen
@@ -104,23 +109,30 @@ import me.weishu.kernelsu.ui.screen.sulog.SulogScreen
 import me.weishu.kernelsu.ui.screen.superuser.SuperUserPager
 import me.weishu.kernelsu.ui.screen.template.AppProfileTemplateScreen
 import me.weishu.kernelsu.ui.screen.templateeditor.TemplateEditorScreen
+import me.weishu.kernelsu.ui.theme.KacFontStore
+import me.weishu.kernelsu.ui.theme.KacSkinAtmosphereLayer
 import me.weishu.kernelsu.ui.theme.KacWallpaperLayer
 import me.weishu.kernelsu.ui.theme.KernelSUTheme
+import me.weishu.kernelsu.ui.theme.LocalKacUiSkin
+import me.weishu.kernelsu.ui.theme.MiuixKernelSUTheme
 import me.weishu.kernelsu.ui.theme.LocalBackgroundBlurPercent
 import me.weishu.kernelsu.ui.theme.LocalBackgroundImagePath
 import me.weishu.kernelsu.ui.theme.LocalBackgroundScrimPercent
 import me.weishu.kernelsu.ui.theme.LocalBackgroundUpdatedAt
 import me.weishu.kernelsu.ui.theme.LocalCardBackgroundAlpha
 import me.weishu.kernelsu.ui.theme.LocalColorMode
+import me.weishu.kernelsu.ui.theme.LocalCustomFontFamily
 import me.weishu.kernelsu.ui.theme.LocalEnableBlur
 import me.weishu.kernelsu.ui.theme.LocalEnableFloatingBottomBar
 import me.weishu.kernelsu.ui.theme.LocalEnableNavigationBadge
 import me.weishu.kernelsu.ui.theme.LocalModuleDescriptionMaxLines
 import me.weishu.kernelsu.ui.util.LocalPageBackdrop
+import me.weishu.kernelsu.ui.util.LocalWallpaperBackdrop
 import me.weishu.kernelsu.ui.util.getSuperuserCount
 import me.weishu.kernelsu.ui.util.install
 import me.weishu.kernelsu.ui.util.rememberBlurBackdrop
 import me.weishu.kernelsu.ui.util.rememberContentReady
+import me.weishu.kernelsu.ui.util.rememberEffectiveBackdrop
 import me.weishu.kernelsu.ui.viewmodel.MainActivityViewModel
 import me.weishu.kernelsu.ui.viewmodel.MainPagerConfig
 import me.weishu.kernelsu.ui.viewmodel.ModuleViewModel
@@ -141,20 +153,20 @@ import top.yukonga.miuix.kmp.utils.pagerGestureOverride
 
 class MainActivity : ComponentActivity() {
 
+    private companion object {
+        @Volatile
+        var coldSplashPlayed = false
+    }
+
     private val intentChannel = Channel<Intent>(capacity = Channel.BUFFERED)
     private var contentReady = false
-    private var splashStartedAt = 0L
-    private val splashAnimationDurationMs = 500L
-
 
     @SuppressLint("UnusedMaterial3ScaffoldPaddingParameter")
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
-        splashStartedAt = SystemClock.uptimeMillis()
         super.onCreate(savedInstanceState)
-        splashScreen.setKeepOnScreenCondition {
-            !contentReady || SystemClock.uptimeMillis() - splashStartedAt < splashAnimationDurationMs
-        }
+        splashScreen.setKeepOnScreenCondition { !contentReady }
+        splashScreen.setOnExitAnimationListener { provider -> provider.remove() }
 
         val isManager = Natives.isManager
         if (isManager && Natives.kernelUAPIVersion == Natives.managerUAPIVersion) install()
@@ -215,6 +227,10 @@ class MainActivity : ComponentActivity() {
                 LocalCardBackgroundAlpha provides (uiState.cardBackgroundAlphaPercent / 100f),
                 LocalBackgroundBlurPercent provides uiState.customBackgroundBlurPercent,
                 LocalBackgroundScrimPercent provides uiState.customBackgroundScrimPercent,
+                LocalCustomFontFamily provides remember(uiState.customFontPath, uiState.customFontUpdatedAt) {
+                    KacFontStore.loadFontFamily(uiState.customFontPath, uiState.customFontUpdatedAt)
+                },
+                LocalKacUiSkin provides uiState.uiSkin,
                 LocalUiMode provides uiMode,
             ) {
                 KernelSUTheme(appSettings = appSettings, uiMode = uiMode) {
@@ -245,6 +261,45 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
+                    val hasCustomBg = uiState.customBackgroundPath.isNotEmpty()
+                    val hasTranslucentBackdrop = hasCustomBg || uiState.uiSkin.isAcg
+                    val fallbackRootBg = if (darkMode) Color.Black else Color(0xFFF6F7FA)
+
+                    val opaqueRoute: @Composable (@Composable () -> Unit) -> Unit = { content ->
+                        if (hasTranslucentBackdrop) {
+                            val routeWallBackdrop = if (uiState.enableBlur && isRuntimeShaderSupported()) {
+                                rememberLayerBackdrop(backgroundColor = fallbackRootBg)
+                            } else null
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .then(if (routeWallBackdrop != null) Modifier.layerBackdrop(routeWallBackdrop) else Modifier)
+                                        .background(fallbackRootBg)
+                                ) {
+                                    if (hasCustomBg) {
+                                        KacWallpaperLayer(
+                                            path = uiState.customBackgroundPath,
+                                            updatedAt = uiState.customBackgroundUpdatedAt,
+                                            blurPercent = uiState.customBackgroundBlurPercent,
+                                            scrimPercent = uiState.customBackgroundScrimPercent,
+                                        )
+                                    }
+                                    KacSkinAtmosphereLayer(
+                                        skin = uiState.uiSkin,
+                                        hasWallpaper = hasCustomBg,
+                                        isDark = darkMode,
+                                    )
+                                }
+                                CompositionLocalProvider(LocalWallpaperBackdrop provides routeWallBackdrop) {
+                                    content()
+                                }
+                            }
+                        } else {
+                            content()
+                        }
+                    }
+
                     val navDisplay = @Composable {
                         NavDisplay(
                             backStack = navigator.backStack,
@@ -263,51 +318,81 @@ class MainActivity : ComponentActivity() {
                                 }
                             }) {
                             entry<Route.Main>(swipeDismiss = swipeDismiss) { mainScreenEntry(it) }
-                            entry<Route.About>(swipeDismiss = swipeDismiss) { AboutScreen() }
-                            entry<Route.ShieldScope>(swipeDismiss = swipeDismiss) { ShieldScopeScreen() }
+                            entry<Route.About>(swipeDismiss = swipeDismiss) { opaqueRoute { AboutScreen() } }
+                            entry<Route.ShieldScope>(swipeDismiss = swipeDismiss) { opaqueRoute { ShieldScopeScreen() } }
                             entry<Route.Sulog>(swipeDismiss = swipeDismiss) { key ->
-                                GlassSearchRoute(active = navigator.current() == key) { SulogScreen() }
+                                opaqueRoute { GlassSearchRoute(active = navigator.current() == key) { SulogScreen() } }
                             }
-                            entry<Route.ColorPalette>(swipeDismiss = swipeDismiss) { ColorPaletteScreen() }
-                            entry<Route.AppProfileTemplate>(swipeDismiss = swipeDismiss) { AppProfileTemplateScreen() }
-                            entry<Route.TemplateEditor>(swipeDismiss = swipeDismiss) { key -> TemplateEditorScreen(key.template, key.readOnly) }
-                            entry<Route.AppProfile>(swipeDismiss = swipeDismiss) { key -> AppProfileScreen(key.uid) }
+                            entry<Route.ColorPalette>(swipeDismiss = swipeDismiss) { opaqueRoute { ColorPaletteScreen() } }
+                            entry<Route.AppProfileTemplate>(swipeDismiss = swipeDismiss) { opaqueRoute { AppProfileTemplateScreen() } }
+                            entry<Route.TemplateEditor>(swipeDismiss = swipeDismiss) { key -> opaqueRoute { TemplateEditorScreen(key.template, key.readOnly) } }
+                            entry<Route.AppProfile>(swipeDismiss = swipeDismiss) { key -> opaqueRoute { AppProfileScreen(key.uid) } }
                             entry<Route.ModuleRepo>(swipeDismiss = swipeDismiss) { key ->
-                                GlassSearchRoute(active = navigator.current() == key) { ModuleRepoScreen(moduleViewModel) }
+                                opaqueRoute { GlassSearchRoute(active = navigator.current() == key) { ModuleRepoScreen(moduleViewModel) } }
                             }
                             entry<Route.ModuleRepoDetail>(swipeDismiss = swipeDismiss) { key ->
-                                ModuleRepoDetailScreen(
-                                    key.module,
-                                    moduleViewModel
-                                )
+                                opaqueRoute {
+                                    ModuleRepoDetailScreen(
+                                        key.module,
+                                        moduleViewModel
+                                    )
+                                }
                             }
-                            entry<Route.Install>(swipeDismiss = swipeDismiss) { InstallScreen() }
+                            entry<Route.Install>(swipeDismiss = swipeDismiss) { opaqueRoute { InstallScreen() } }
                             entry<Route.Flash>(swipeDismiss = if (flashBackEnabled) swipeDismiss else NavSwipeDirection.None) { key ->
-                                FlashScreen(
-                                    key.flashIt,
-                                    onBackEnabledChange = { enabled ->
-                                        if (navigator.current() == key) flashBackEnabled = enabled
-                                    },
-                                    onModuleFlashFinished = {
-                                        moduleViewModel.markNeedRefresh()
-                                        moduleViewModel.fetchModuleList()
-                                    },
-                                )
+                                opaqueRoute {
+                                    FlashScreen(
+                                        key.flashIt,
+                                        onBackEnabledChange = { enabled ->
+                                            if (navigator.current() == key) flashBackEnabled = enabled
+                                        },
+                                        onModuleFlashFinished = {
+                                            moduleViewModel.markNeedRefresh()
+                                            moduleViewModel.fetchModuleList()
+                                        },
+                                    )
+                                }
                             }
                             entry<Route.ExecuteModuleAction>(swipeDismiss = swipeDismiss) { key ->
-                                ExecuteModuleActionScreen(
-                                    key.moduleId,
-                                    key.fromShortcut
-                                )
+                                opaqueRoute {
+                                    ExecuteModuleActionScreen(
+                                        key.moduleId,
+                                        key.fromShortcut
+                                    )
+                                }
                             }
                             entry<Route.ScriptRun>(swipeDismiss = scriptRunSwipeDismiss) { key ->
-                                ScriptRunScreen(
-                                    key.arg,
-                                    onBackEnabledChange = { enabled ->
-                                        if (navigator.current() == key) scriptRunBackEnabled = enabled
-                                    },
-                                )
+                                opaqueRoute {
+                                    ScriptRunScreen(
+                                        key.arg,
+                                        onBackEnabledChange = { enabled ->
+                                            if (navigator.current() == key) scriptRunBackEnabled = enabled
+                                        },
+                                    )
+                                }
                             }
+                            val miuixBridge: @Composable (@Composable () -> Unit) -> Unit = { content ->
+                                opaqueRoute {
+                                    if (uiMode == UiMode.Miuix) {
+                                        content()
+                                    } else {
+                                        MiuixKernelSUTheme(appSettings = appSettings) {
+                                            val bridgeBackdrop = rememberBlurBackdrop(uiState.enableBlur)
+                                            CompositionLocalProvider(LocalPageBackdrop provides bridgeBackdrop) {
+                                                GlassMenuHost {
+                                                    Box(Modifier.then(if (bridgeBackdrop != null) Modifier.layerBackdrop(bridgeBackdrop) else Modifier)) {
+                                                        content()
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            entry<Route.FileBox>(swipeDismiss = NavSwipeDirection.None) { miuixBridge { FileBoxScreen() } }
+                            entry<Route.FileEditor>(swipeDismiss = swipeDismiss) { key -> miuixBridge { FileEditorScreen(key.path) } }
+                            entry<Route.Terminal>(swipeDismiss = swipeDismiss) { key -> miuixBridge { TerminalScreen(key.initialDir, key.initialCommand, key.useRoot) } }
+                            entry<Route.SqliteViewer>(swipeDismiss = swipeDismiss) { key -> miuixBridge { SqliteViewerScreen(key.path) } }
                             entry<Route.Home>(swipeDismiss = swipeDismiss) { mainScreenEntry(it) }
                             entry<Route.SuperUser>(swipeDismiss = swipeDismiss) { mainScreenEntry(it) }
                             entry<Route.Module>(swipeDismiss = swipeDismiss) { mainScreenEntry(it) }
@@ -315,47 +400,72 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    val hasCustomBg = uiState.customBackgroundPath.isNotEmpty()
-                    val fallbackRootBg = if (darkMode) Color.Black else Color(0xFFF6F7FA)
+                    val rootWallBackdrop = if (hasTranslucentBackdrop && uiState.enableBlur && isRuntimeShaderSupported()) {
+                        rememberLayerBackdrop(backgroundColor = fallbackRootBg)
+                    } else null
 
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(fallbackRootBg)
-                    ) {
-                        if (hasCustomBg) {
-                            KacWallpaperLayer(
-                                path = uiState.customBackgroundPath,
-                                updatedAt = uiState.customBackgroundUpdatedAt,
-                                blurPercent = uiState.customBackgroundBlurPercent,
-                                scrimPercent = uiState.customBackgroundScrimPercent,
-                            )
-                        }
-                        when (uiMode) {
-                            UiMode.Material -> androidx.compose.material3.Scaffold(
-                                containerColor = if (hasCustomBg) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer
-                            ) {
-                                IntentDispatcher(intentChannel = intentChannel)
-                                navDisplay()
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .then(if (rootWallBackdrop != null) Modifier.layerBackdrop(rootWallBackdrop) else Modifier)
+                                .background(fallbackRootBg)
+                        ) {
+                            if (hasCustomBg) {
+                                KacWallpaperLayer(
+                                    path = uiState.customBackgroundPath,
+                                    updatedAt = uiState.customBackgroundUpdatedAt,
+                                    blurPercent = uiState.customBackgroundBlurPercent,
+                                    scrimPercent = uiState.customBackgroundScrimPercent,
+                                )
                             }
-
-                            UiMode.Miuix -> {
-                                val pageBackdrop = rememberBlurBackdrop(uiState.enableBlur)
-                                Scaffold(
-                                    containerColor = if (hasCustomBg) Color.Transparent else MiuixTheme.colorScheme.surface
+                            if (hasTranslucentBackdrop) {
+                                KacSkinAtmosphereLayer(
+                                    skin = uiState.uiSkin,
+                                    hasWallpaper = hasCustomBg,
+                                    isDark = darkMode,
+                                )
+                            }
+                        }
+                        CompositionLocalProvider(LocalWallpaperBackdrop provides rootWallBackdrop) {
+                            when (uiMode) {
+                                UiMode.Material -> androidx.compose.material3.Scaffold(
+                                    containerColor = if (hasTranslucentBackdrop) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer
                                 ) {
-                                    CompositionLocalProvider(LocalPageBackdrop provides pageBackdrop) {
-                                        GlassModalFocusHost(activeDestination = navigator.current()) {
-                                            IntentDispatcher(intentChannel = intentChannel)
-                                            GlassMenuHost {
-                                                Box(Modifier.then(if (pageBackdrop != null) Modifier.layerBackdrop(pageBackdrop) else Modifier)) {
-                                                    navDisplay()
+                                    IntentDispatcher(intentChannel = intentChannel)
+                                    navDisplay()
+                                }
+
+                                UiMode.Miuix -> {
+                                    val pageBackdrop = rememberBlurBackdrop(uiState.enableBlur)
+                                    Scaffold(
+                                        containerColor = if (hasTranslucentBackdrop) Color.Transparent else MiuixTheme.colorScheme.surface
+                                    ) {
+                                        CompositionLocalProvider(LocalPageBackdrop provides pageBackdrop) {
+                                            GlassModalFocusHost(activeDestination = navigator.current()) {
+                                                IntentDispatcher(intentChannel = intentChannel)
+                                                GlassMenuHost {
+                                                    Box(Modifier.then(if (pageBackdrop != null) Modifier.layerBackdrop(pageBackdrop) else Modifier)) {
+                                                        navDisplay()
+                                                    }
                                                 }
                                             }
                                         }
                                     }
                                 }
                             }
+                        }
+
+                        var showColdSplash by remember { mutableStateOf(!coldSplashPlayed) }
+                        if (showColdSplash) {
+                            KacSplashOverlay(
+                                darkMode = darkMode,
+                                uiSkin = uiState.uiSkin,
+                                onFinished = {
+                                    coldSplashPlayed = true
+                                    showColdSplash = false
+                                },
+                            )
                         }
                     }
                     SideEffect { contentReady = true }
@@ -455,7 +565,7 @@ fun MainScreen(
         NavigationBadgeState()
     }
     val surfaceColor = when (uiMode) {
-        UiMode.Material -> MaterialTheme.colorScheme.surface // Blur is not used in Material, this is just a placeholder
+        UiMode.Material -> MaterialTheme.colorScheme.surface
         UiMode.Miuix -> MiuixTheme.colorScheme.surface
     }
     val blurBackdrop = rememberBlurBackdrop(uiMode == UiMode.Miuix && enableBlur && !useNavigationRail && !enableFloatingBottomBar)
@@ -521,7 +631,7 @@ fun MainScreen(
             }
         }
 
-        val hasCustomBg = LocalBackgroundImagePath.current.isNotEmpty()
+        val hasCustomBg = LocalBackgroundImagePath.current.isNotEmpty() || LocalKacUiSkin.current.isAcg
         if (useNavigationRail) {
             val startInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
                 .only(WindowInsetsSides.Start)
@@ -557,13 +667,14 @@ fun MainScreen(
                 }
             }
         } else {
+            val effectiveDockBackdrop = rememberEffectiveBackdrop(backdrop) ?: backdrop
             val bottomBar = @Composable {
                 Box(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     BottomBar(
                         blurBackdrop = blurBackdrop,
-                        backdrop = backdrop,
+                        backdrop = effectiveDockBackdrop,
                         navigationBadge = navigationBadge,
                         modifier = Modifier.align(Alignment.BottomCenter),
                     )

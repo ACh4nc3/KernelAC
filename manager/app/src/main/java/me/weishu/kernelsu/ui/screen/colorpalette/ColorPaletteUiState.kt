@@ -5,9 +5,12 @@ import android.net.Uri
 import androidx.compose.runtime.Immutable
 import com.materialkolor.dynamiccolor.ColorSpec
 import me.weishu.kernelsu.ui.screen.settings.SettingsUiState
+import me.weishu.kernelsu.ui.theme.AnimeArtChannel
 import me.weishu.kernelsu.ui.theme.ColorMode
 import me.weishu.kernelsu.ui.theme.KacThemePreset
+import me.weishu.kernelsu.ui.theme.KacUiSkin
 import me.weishu.kernelsu.ui.theme.PaletteStyle
+import me.weishu.kernelsu.ui.util.KacLauncherIcon
 
 @Immutable
 data class ColorPaletteUiState(
@@ -21,7 +24,16 @@ data class ColorPaletteUiState(
 data class ColorPaletteScreenActions(
     val onBack: () -> Unit,
     val onSetUiMode: (String) -> Unit,
+    val onSelectUiSkin: (Context, KacUiSkin) -> Unit,
     val onApplyPreset: (KacThemePreset) -> Unit,
+    val onSelectAnimeChannel: (AnimeArtChannel) -> Unit,
+    val onFetchAnimeWallpaper: (Context) -> Unit,
+    val onFetchAnimeHomeBanner: (Context) -> Unit,
+    val onPickLocalHomeBanner: (Context, Uri) -> Unit,
+    val onClearHomeBanner: (Context) -> Unit,
+    val onPickCustomFont: (Context, Uri) -> Unit,
+    val onClearCustomFont: (Context) -> Unit,
+    val onSetLauncherIcon: (Context, KacLauncherIcon) -> Unit,
     val onSetThemeMode: (Int) -> Unit,
     val onSetMiuixMonet: (Boolean) -> Unit,
     val onSetMiuixPureBlack: (Boolean) -> Unit,

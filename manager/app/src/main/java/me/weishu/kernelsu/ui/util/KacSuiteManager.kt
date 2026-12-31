@@ -346,17 +346,13 @@ object KacSuiteManager {
 
     private fun resolveDownloadUrl(component: KacSuiteComponentId): String {
         return try {
-            val req = Request.Builder()
-                .url(component.updateJsonUrl)
-                .header("User-Agent", "KernelAC/1.0")
-                .build()
-            httpClient.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) return component.fallbackZipUrl
+            KacNetMirror.executeWithFallback(httpClient, listOf(component.updateJsonUrl)) { resp, _ ->
                 val body = resp.body.string()
-                if (body.isBlank()) return component.fallbackZipUrl
-                val json = JSONObject(body)
-                val zipUrl = json.optString("zipUrl").trim()
-                if (zipUrl.startsWith("https://")) zipUrl else component.fallbackZipUrl
+                if (body.isBlank()) component.fallbackZipUrl
+                else {
+                    val zipUrl = JSONObject(body).optString("zipUrl").trim()
+                    if (zipUrl.startsWith("https://")) zipUrl else component.fallbackZipUrl
+                }
             }
         } catch (_: Throwable) {
             component.fallbackZipUrl
@@ -388,37 +384,53 @@ object KacSuiteManager {
         }
 
         return runCatching {
-            onStatus("正在获取 ${component.displayName} 最新官方地址…")
-            val url = resolveDownloadUrl(component)
+            onStatus("解析 ${component.displayName}…")
+            val primaryUrl = resolveDownloadUrl(component)
+            val candidateZips = listOf(primaryUrl, component.fallbackZipUrl).distinct()
 
-            onStatus("正在下载 ${component.displayName}…")
+            onStatus("下载 ${component.displayName}…")
             val cacheDir = File(ksuApp.cacheDir, "kac_suite").apply { mkdirs() }
             val localZip = File(cacheDir, "${component.moduleId}.zip")
             if (localZip.exists()) localZip.delete()
 
-            val req = Request.Builder()
-                .url(url)
-                .header("User-Agent", "KernelAC/1.0")
-                .build()
-            httpClient.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) {
-                    error("下载失败 (HTTP ${resp.code})")
+            try {
+                KacNetMirror.executeWithFallback(httpClient, candidateZips) { resp, _ ->
+                    val body = resp.body
+                    val total = body.contentLength()
+                    localZip.outputStream().use { out ->
+                        val buf = ByteArray(16 * 1024)
+                        var copied = 0L
+                        var lastPct = -1
+                        val input = body.byteStream()
+                        while (true) {
+                            val read = input.read(buf)
+                            if (read == -1) break
+                            out.write(buf, 0, read)
+                            copied += read
+                            if (total > 0L) {
+                                val pct = ((copied * 100L) / total).toInt().coerceIn(0, 100)
+                                if (pct - lastPct >= 10 || pct == 100) {
+                                    lastPct = pct
+                                    onStatus("下载 ${component.displayName} $pct%")
+                                }
+                            }
+                        }
+                    }
                 }
-                val body = resp.body
-                localZip.outputStream().use { out ->
-                    body.byteStream().copyTo(out)
-                }
+            } catch (t: Throwable) {
+                error(KacNetMirror.formatNetworkError(t))
             }
 
             if (!localZip.exists() || localZip.length() < 8192L) {
-                error("下载文件不完整")
+                error("文件不完整")
             }
 
-            onStatus("正在通过 KernelAC 安装 ${component.displayName}…")
+            onStatus("安装 ${component.displayName}…")
             val remoteZip = "/data/local/tmp/kac_${component.moduleId}.zip"
+            val ksudBin = getKsuDaemonPath()
             val copyAndInstall = """
                 cp '${localZip.absolutePath}' '$remoteZip' &&
-                /data/adb/ksud module install '$remoteZip' &&
+                '$ksudBin' module install '$remoteZip' &&
                 rm -f '$remoteZip'
             """.trimIndent()
             val res = KsuCli.SHELL.newJob().add(copyAndInstall).exec()
@@ -427,7 +439,7 @@ object KacSuiteManager {
                 error("安装失败: ${res.err.joinToString(" ").ifBlank { res.out.takeLast(2).joinToString(" ") }}")
             }
 
-            onStatus("正在自动应用 KernelAC 零异常配置…")
+            onStatus("校准配置…")
             autoTuneSuite()
             true
         }

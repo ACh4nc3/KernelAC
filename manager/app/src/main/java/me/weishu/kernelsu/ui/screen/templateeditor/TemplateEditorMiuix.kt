@@ -31,15 +31,18 @@ import me.weishu.kernelsu.R
 import me.weishu.kernelsu.ui.component.miuix.EditText
 import me.weishu.kernelsu.ui.component.profile.RootProfileConfig
 import me.weishu.kernelsu.ui.theme.LocalEnableBlur
+import me.weishu.kernelsu.ui.theme.kacSkinCard
+import me.weishu.kernelsu.ui.theme.kacSkinCornerRadius
 import me.weishu.kernelsu.ui.util.overScrollTopAppBar
 import me.weishu.kernelsu.ui.util.rememberBlurBackdrop
+import me.weishu.kernelsu.ui.util.rememberEffectiveBackdrop
 import me.weishu.kernelsu.ui.util.shouldShowSplitPane
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
-import top.yukonga.miuix.kmp.blur.LayerBackdrop
+import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
@@ -63,6 +66,7 @@ fun TemplateEditorScreenMiuix(
     val scrollBehavior = MiuixScrollBehavior()
     val enableBlur = LocalEnableBlur.current
     val backdrop = rememberBlurBackdrop(enableBlur)
+    val effectiveBackdrop = rememberEffectiveBackdrop(backdrop)
 
     Scaffold(
         topBar = {
@@ -80,7 +84,7 @@ fun TemplateEditorScreenMiuix(
                 onDelete = actions.onDelete,
                 onSave = actions.onSave,
                 scrollBehavior = scrollBehavior,
-                backdrop = backdrop,
+                backdrop = effectiveBackdrop,
             )
         },
         popupHost = { },
@@ -100,7 +104,9 @@ fun TemplateEditorScreenMiuix(
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(12.dp),
+                            .padding(12.dp)
+                            .kacSkinCard(16.dp),
+                        cornerRadius = kacSkinCornerRadius(16.dp),
                     ) {
                         TextEdit(
                             label = stringResource(id = R.string.app_profile_template_name),
@@ -158,7 +164,7 @@ private fun TopBar(
     onDelete: () -> Unit = {},
     onSave: () -> Unit = {},
     scrollBehavior: ScrollBehavior,
-    backdrop: LayerBackdrop?,
+    backdrop: Backdrop?,
 ) {
     GlassTopAppBar(
         expandable = !shouldShowSplitPane(),

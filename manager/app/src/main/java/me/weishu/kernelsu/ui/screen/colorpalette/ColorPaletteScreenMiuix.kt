@@ -8,6 +8,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -33,6 +34,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -48,6 +50,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalConfiguration
@@ -66,11 +69,15 @@ import me.weishu.kernelsu.ui.component.miuix.ScaleDialog
 import me.weishu.kernelsu.ui.theme.ColorMode
 import me.weishu.kernelsu.ui.theme.LocalBackgroundImagePath
 import me.weishu.kernelsu.ui.theme.LocalEnableBlur
+import me.weishu.kernelsu.ui.theme.LocalKacUiSkin
 import me.weishu.kernelsu.ui.theme.PaletteStyle
+import me.weishu.kernelsu.ui.theme.kacSkinCard
+import me.weishu.kernelsu.ui.theme.kacSkinCornerRadius
 import me.weishu.kernelsu.ui.theme.resolveDefaultSeedColor
 import me.weishu.kernelsu.ui.util.LocalPageBackdrop
 import me.weishu.kernelsu.ui.util.overScrollTopAppBar
 import me.weishu.kernelsu.ui.util.rememberBlurBackdrop
+import me.weishu.kernelsu.ui.util.rememberEffectiveBackdrop
 import me.weishu.kernelsu.ui.util.shouldShowSplitPane
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
@@ -102,11 +109,12 @@ fun ColorPaletteScreenMiuix(
 ) {
     val scrollBehavior = MiuixScrollBehavior()
     val enableBlurState = LocalEnableBlur.current
-    val backdrop = rememberBlurBackdrop(enableBlurState)
     val uiState = state.uiState
     val context = LocalContext.current
     val wide = shouldShowSplitPane()
-    val hasCustomBg = LocalBackgroundImagePath.current.isNotEmpty()
+    val hasCustomBg = LocalBackgroundImagePath.current.isNotEmpty() || LocalKacUiSkin.current.isAcg
+    val backdrop = rememberBlurBackdrop(enableBlurState)
+    val effectiveTopBackdrop = rememberEffectiveBackdrop(backdrop)
     val isDark = state.currentColorMode.isDark || (state.currentColorMode.isSystem && isSystemInDarkTheme())
     val dynamicSeed = remember(context, isDark) { resolveDefaultSeedColor(context, isDark) }
 
@@ -145,6 +153,16 @@ fun ColorPaletteScreenMiuix(
     ) { uri: Uri? ->
         uri?.let { actions.onImportThemeConfig(context, it) }
     }
+    val pickFontLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        uri?.let { actions.onPickCustomFont(context, it) }
+    }
+    val pickBannerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri: Uri? ->
+        uri?.let { actions.onPickLocalHomeBanner(context, it) }
+    }
 
     val modeLabel = stringResource(
         when {
@@ -180,7 +198,7 @@ fun ColorPaletteScreenMiuix(
         containerColor = if (hasCustomBg) Color.Transparent else colorScheme.surface,
         topBar = {
             GlassTopAppBar(
-                backdrop = backdrop,
+                backdrop = effectiveTopBackdrop,
                 progressiveBlur = true,
                 expandable = !wide,
                 title = stringResource(R.string.settings_theme),
@@ -221,12 +239,13 @@ fun ColorPaletteScreenMiuix(
                         onResetClick = { actions.onResetThemeToDefault(context) },
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                     )
+                    val selectedTileBg = colorScheme.primary.copy(alpha = 0.22f).compositeOver(colorScheme.surfaceContainer)
                     KacCategorySelectorGrid(
                         selected = selectedCategory,
                         onSelect = { selectedCategoryName = it.name },
                         wide = wide,
                         containerColor = colorScheme.surfaceContainer,
-                        selectedContainerColor = colorScheme.primary.copy(alpha = 0.16f),
+                        selectedContainerColor = selectedTileBg,
                         contentColor = colorScheme.onSurface,
                         selectedContentColor = colorScheme.primary,
                         outlineColor = colorScheme.outline,
@@ -256,12 +275,13 @@ fun ColorPaletteScreenMiuix(
                                 onResetClick = { actions.onResetThemeToDefault(context) },
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                             )
+                            val selectedTileBg = colorScheme.primary.copy(alpha = 0.22f).compositeOver(colorScheme.surfaceContainer)
                             KacCategorySelectorGrid(
                                 selected = selectedCategory,
                                 onSelect = { selectedCategoryName = it.name },
                                 wide = wide,
                                 containerColor = colorScheme.surfaceContainer,
-                                selectedContainerColor = colorScheme.primary.copy(alpha = 0.16f),
+                                selectedContainerColor = selectedTileBg,
                                 contentColor = colorScheme.onSurface,
                                 selectedContentColor = colorScheme.primary,
                                 outlineColor = colorScheme.outline,
@@ -273,12 +293,12 @@ fun ColorPaletteScreenMiuix(
                     when (selectedCategory) {
                         KacThemeCategory.COLORS -> {
                             item(key = "ui_style") {
-                                SmallTitle(text = stringResource(R.string.kac_theme_section_ui_style))
+                                ThemeSectionTitle(stringResource(R.string.kac_theme_section_ui_style))
                                 KacUiStyleSwitcherRow(
                                     currentUiMode = UiMode.Miuix,
                                     onSelectUiMode = actions.onSetUiMode,
                                     containerColor = colorScheme.surfaceContainer,
-                                    selectedContainerColor = colorScheme.primary.copy(alpha = 0.16f),
+                                    selectedContainerColor = colorScheme.primary.copy(alpha = 0.22f).compositeOver(colorScheme.surfaceContainer),
                                     contentColor = colorScheme.onSurface,
                                     selectedContentColor = colorScheme.primary,
                                     secondaryTextColor = colorScheme.onSurfaceVariantSummary,
@@ -287,8 +307,32 @@ fun ColorPaletteScreenMiuix(
                                 )
                             }
 
+                            item(key = "anime_studio") {
+                                ThemeSectionTitle(stringResource(R.string.kac_theme_store_title))
+                                KacVisualSkinGallery(
+                                    selectedSkin = uiState.uiSkin,
+                                    isFetching = uiState.isFetchingAnimeArt,
+                                    hasHomeBanner = uiState.homeBannerPath.isNotEmpty(),
+                                    cardColor = colorScheme.surfaceContainer,
+                                    contentColor = colorScheme.onSurface,
+                                    accentColor = colorScheme.primary,
+                                    outlineColor = colorScheme.outline,
+                                    onSelectSkin = { skin -> actions.onSelectUiSkin(context, skin) },
+                                    onFetchAnimeWallpaper = { actions.onFetchAnimeWallpaper(context) },
+                                    onFetchHomeBanner = { actions.onFetchAnimeHomeBanner(context) },
+                                    onPickLocalBanner = {
+                                        pickBannerLauncher.launch(
+                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                        )
+                                    },
+                                    onClearHomeBanner = { actions.onClearHomeBanner(context) },
+                                    onImportFptPack = { importThemeLauncher.launch(arrayOf("*/*")) },
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                                )
+                            }
+
                             item(key = "presets") {
-                                SmallTitle(text = stringResource(R.string.kac_theme_section_presets))
+                                ThemeSectionTitle(stringResource(R.string.kac_theme_section_presets))
                                 KacThemePresetCarousel(
                                     currentColorMode = state.currentColorMode,
                                     currentKeyColor = uiState.keyColor,
@@ -304,11 +348,13 @@ fun ColorPaletteScreenMiuix(
                             }
 
                             item(key = "color_controls") {
-                                SmallTitle(text = stringResource(R.string.kac_theme_section_swatches))
+                                ThemeSectionTitle(stringResource(R.string.kac_theme_section_swatches))
                                 Card(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
+                                        .padding(start = 12.dp, end = 12.dp, bottom = 10.dp)
+                                        .kacSkinCard(16.dp),
+                                    cornerRadius = kacSkinCornerRadius(16.dp),
                                 ) {
                                     // 3-mode segmented selector (Follow System / Light / Dark)
                                     val baseMode = if (uiState.themeMode >= 3) uiState.themeMode - 3 else uiState.themeMode
@@ -498,9 +544,69 @@ fun ColorPaletteScreenMiuix(
                                     }
                                 }
                             }
+                            item(key = "home_sticker_section") {
+                                ThemeSettingsGroup(R.string.kac_home_sticker_group) {
+                                    ArrowPreference(
+                                        title = stringResource(R.string.kac_home_sticker_pick),
+                                        summary = stringResource(
+                                            if (uiState.homeBannerPath.isNotEmpty()) {
+                                                R.string.kac_home_sticker_active_summary
+                                            } else {
+                                                R.string.kac_home_sticker_pick_summary
+                                            }
+                                        ),
+                                        onClick = {
+                                            pickBannerLauncher.launch(
+                                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                            )
+                                        },
+                                    )
+                                    ArrowPreference(
+                                        title = stringResource(R.string.kac_home_sticker_random),
+                                        onClick = { actions.onFetchAnimeHomeBanner(context) },
+                                    )
+                                    if (uiState.homeBannerPath.isNotEmpty()) {
+                                        ArrowPreference(
+                                            title = stringResource(R.string.kac_home_sticker_clear),
+                                            onClick = { actions.onClearHomeBanner(context) },
+                                        )
+                                    }
+                                }
+                            }
                         }
 
                         KacThemeCategory.INTERFACE -> {
+                            item(key = "launcher_icon_section") {
+                                ThemeSectionTitle(stringResource(R.string.kac_theme_launcher_icon))
+                                KacLauncherIconSelectorRow(
+                                    selectedIconId = uiState.launcherIconId,
+                                    cardColor = colorScheme.surfaceContainer,
+                                    contentColor = colorScheme.onSurface,
+                                    accentColor = colorScheme.primary,
+                                    outlineColor = colorScheme.outline,
+                                    onSelectIcon = { actions.onSetLauncherIcon(context, it) },
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                                )
+                            }
+                            item(key = "custom_font_section") {
+                                ThemeSettingsGroup(R.string.kac_theme_custom_font) {
+                                    ArrowPreference(
+                                        title = stringResource(R.string.kac_theme_pick_font),
+                                        summary = if (uiState.customFontPath.isNotEmpty()) {
+                                            stringResource(R.string.kac_theme_font_active)
+                                        } else {
+                                            stringResource(R.string.kac_theme_font_default)
+                                        },
+                                        onClick = { pickFontLauncher.launch(arrayOf("font/*", "application/octet-stream", "*/*")) },
+                                    )
+                                    if (uiState.customFontPath.isNotEmpty()) {
+                                        ArrowPreference(
+                                            title = stringResource(R.string.kac_theme_clear_font),
+                                            onClick = { actions.onClearCustomFont(context) },
+                                        )
+                                    }
+                                }
+                            }
                             item(key = "interface_section") {
                                 ThemeSettingsGroup(R.string.settings_theme_group_interface) {
                                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -659,13 +765,47 @@ fun ColorPaletteScreenMiuix(
 }
 
 @Composable
+private fun ThemeSectionTitle(text: String) {
+    val hasCustomBg = LocalBackgroundImagePath.current.isNotEmpty() || LocalKacUiSkin.current.isAcg
+    if (!hasCustomBg) {
+        SmallTitle(text = text)
+        return
+    }
+    val pillRadius = kacSkinCornerRadius(999.dp)
+    Row(
+        modifier = Modifier
+            .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 6.dp)
+            .clip(RoundedCornerShape(pillRadius))
+            .background(colorScheme.surfaceContainer.copy(alpha = 0.84f))
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(5.dp)
+                .clip(CircleShape)
+                .background(colorScheme.primary)
+        )
+        Text(
+            text = text,
+            color = colorScheme.onSurface,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+    }
+}
+
+@Composable
 private fun ThemeSettingsGroup(@StringRes title: Int, content: @Composable ColumnScope.() -> Unit) {
     Column {
-        SmallTitle(text = stringResource(title))
+        ThemeSectionTitle(text = stringResource(title))
         Card(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 12.dp, end = 12.dp, bottom = 6.dp),
+                .padding(start = 12.dp, end = 12.dp, bottom = 6.dp)
+                .kacSkinCard(16.dp),
+            cornerRadius = kacSkinCornerRadius(16.dp),
             content = content,
         )
     }

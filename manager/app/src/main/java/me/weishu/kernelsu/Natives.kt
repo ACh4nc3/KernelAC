@@ -98,6 +98,14 @@ object Natives {
      */
     external fun getUserName(uid: Int): String?
 
+    /**
+     * Spawn an interactive POSIX PTY process (returns [masterFd, childPid] or null on error).
+     * Guarantees isatty(1)==1 so ELF/NDK binaries flush stdout immediately in real time.
+     */
+    external fun createPtyProcess(command: String?, cwd: String?, useRoot: Boolean): IntArray?
+    external fun killPtyProcess(pid: Int, signal: Int)
+    external fun waitPtyProcess(pid: Int): Int
+
     external fun getSuperuserCount(): Int
 
     private const val NON_ROOT_DEFAULT_PROFILE_KEY = "$"

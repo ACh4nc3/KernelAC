@@ -187,17 +187,21 @@ fun FloatingBottomBar(
     backdrop: Backdrop,
     tabsCount: Int,
     isBlurEnabled: Boolean = true,
+    actionTabIndex: Int = -1,
     content: @Composable RowScope.((Int) -> Unit) -> Unit
 ) {
     val isInDark = isInDarkTheme()
+    val density = LocalDensity.current
     val pillShape = remember { CircleShape }
     val accentColor = MiuixTheme.colorScheme.primary
     val tabContentColor = MiuixTheme.colorScheme.onSurface
     val surfaceContainer = MiuixTheme.colorScheme.surfaceContainer
-    val containerColor = if (isBlurEnabled) surfaceContainer.copy(0.4f) else surfaceContainer
+    val containerColor = if (isBlurEnabled) surfaceContainer.copy(0.42f) else surfaceContainer
+    // Make the lens-refracted tabsBackdrop nearly opaque so the magnified accent icon cleanly
+    // masks the un-scaled base row underneath (eliminates double-layer ghosting without covering wallpaper).
+    val lensBackingColor = surfaceContainer.copy(alpha = 0.96f)
 
     val tabsBackdrop = rememberLayerBackdrop()
-    val density = LocalDensity.current
     val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
     val animationScope = rememberCoroutineScope()
 
@@ -223,10 +227,8 @@ fun FloatingBottomBar(
     fun indexAt(positionX: Float): Int {
         if (tabWidthPx == 0f) return currentIndex
         val horizontalPaddingPx = with(density) { 4.dp.toPx() }
-        val logicalX = if (isLtr) positionX else totalWidthPx - positionX
-        return ((logicalX - horizontalPaddingPx) / tabWidthPx)
-            .toInt()
-            .coerceIn(0, tabsCount - 1)
+        val logicalX = (if (isLtr) positionX else totalWidthPx - positionX) - horizontalPaddingPx
+        return (logicalX / tabWidthPx).toInt().coerceIn(0, tabsCount - 1)
     }
 
     val dampedDragAnimation = remember(animationScope, tabsCount, density, isLtr) {
@@ -245,11 +247,16 @@ fun FloatingBottomBar(
             },
             onDragStopped = {
                 val targetIndex = targetValue.roundToInt().coerceIn(0, tabsCount - 1)
-                if (currentIndex != targetIndex) {
-                    currentIndex = targetIndex
+                if (targetIndex == actionTabIndex) {
                     onSelectedUpdated(targetIndex)
+                    updateValue(currentIndex.toFloat())
+                } else {
+                    if (currentIndex != targetIndex) {
+                        currentIndex = targetIndex
+                        onSelectedUpdated(targetIndex)
+                    }
+                    updateValue(targetIndex.toFloat())
                 }
-                updateValue(targetIndex.toFloat())
                 animationScope.launch {
                     offsetAnimation.animateTo(0f, spring(1f, 300f, 0.5f))
                 }
@@ -283,6 +290,11 @@ fun FloatingBottomBar(
 
     fun activateTab(index: Int) {
         if (index !in 0 until tabsCount) return
+        if (index == actionTabIndex) {
+            onSelectedUpdated(index)
+            dampedDragAnimation.animateToValue(currentIndex.toFloat())
+            return
+        }
         if (currentIndex != index) {
             currentIndex = index
             onSelectedUpdated(index)
@@ -294,9 +306,10 @@ fun FloatingBottomBar(
         InteractiveHighlight(
             animationScope = animationScope,
             position = { size, _ ->
+                val startX = (dampedDragAnimation.value + 0.5f) * tabWidthPx
                 Offset(
-                    if (isLtr) (dampedDragAnimation.value + 0.5f) * tabWidthPx + panelOffset
-                    else size.width - (dampedDragAnimation.value + 0.5f) * tabWidthPx + panelOffset,
+                    if (isLtr) startX + panelOffset
+                    else size.width - startX + panelOffset,
                     size.height / 2f
                 )
             }
@@ -395,7 +408,7 @@ fun FloatingBottomBar(
                                     refractionAmount = 24.dp.toPx(),
                                 )
                             },
-                            onDrawSurface = { drawRect(containerColor) },
+                            onDrawSurface = { drawRect(lensBackingColor) },
                         )
                         .then(interactiveHighlight.modifier)
                         .height(56.dp)
@@ -411,7 +424,7 @@ fun FloatingBottomBar(
             if (isBlurEnabled) {
                 Box(
                     Modifier
-                        .padding(horizontal = 4.dp)
+                        .padding(horizontal = 4.dp, vertical = 4.dp)
                         .graphicsLayer {
                             val progressOffset = dampedDragAnimation.value * tabWidthPx
                             translationX = if (isLtr) progressOffset + panelOffset else -progressOffset + panelOffset
@@ -458,7 +471,7 @@ fun FloatingBottomBar(
             } else {
                 Box(
                     Modifier
-                        .padding(horizontal = 4.dp)
+                        .padding(horizontal = 4.dp, vertical = 4.dp)
                         .graphicsLayer {
                             val progressOffset = dampedDragAnimation.value * tabWidthPx
                             translationX = if (isLtr) progressOffset + panelOffset else -progressOffset + panelOffset

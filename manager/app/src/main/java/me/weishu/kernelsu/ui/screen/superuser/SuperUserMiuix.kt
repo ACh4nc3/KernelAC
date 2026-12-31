@@ -60,10 +60,13 @@ import me.weishu.kernelsu.ui.component.miuix.searchPageModifier
 import me.weishu.kernelsu.ui.component.statustag.StatusTag
 import me.weishu.kernelsu.ui.theme.LocalEnableBlur
 import me.weishu.kernelsu.ui.theme.isInDarkTheme
+import me.weishu.kernelsu.ui.theme.kacSkinCard
+import me.weishu.kernelsu.ui.theme.kacSkinCornerRadius
 import me.weishu.kernelsu.ui.util.horizontalOnly
 import me.weishu.kernelsu.ui.util.overScrollTopAppBar
 import me.weishu.kernelsu.ui.util.ownerNameForUid
 import me.weishu.kernelsu.ui.util.rememberBlurBackdrop
+import me.weishu.kernelsu.ui.util.rememberEffectiveBackdrop
 import me.weishu.kernelsu.ui.util.rememberTopBarOverlap
 import me.weishu.kernelsu.ui.util.shouldShowSplitPane
 import me.weishu.kernelsu.ui.util.verticalOnly
@@ -105,6 +108,7 @@ fun SuperUserPagerMiuix(
     val lazyListState = rememberLazyListState()
 
     val backdrop = rememberBlurBackdrop(enableBlur)
+    val effectiveBackdrop = rememberEffectiveBackdrop(backdrop)
 
     Box(Modifier.fillMaxSize()) {
         Scaffold(
@@ -117,7 +121,7 @@ fun SuperUserPagerMiuix(
                     expandable = !shouldShowSplitPane(),
                     titleAlpha = LocalRailTitleAlpha.current,
                     centerObstructionStart = LocalRailCenterObstructionStart.current(),
-                    backdrop = backdrop,
+                    backdrop = effectiveBackdrop,
                     progressiveBlur = true,
                     title = stringResource(R.string.superuser),
                     navigationIcon = {
@@ -405,6 +409,8 @@ private fun SimpleAppItem(
         Card(
             modifier = Modifier
                 .padding(start = 6.dp, end = 12.dp, bottom = 6.dp)
+                .kacSkinCard(16.dp),
+            cornerRadius = kacSkinCornerRadius(16.dp),
         ) {
             BasicComponent(
                 title = app.label,
@@ -450,7 +456,9 @@ private fun GroupItem(
     Card(
         modifier = Modifier
             .padding(horizontal = 12.dp)
-            .padding(bottom = 12.dp),
+            .padding(bottom = 12.dp)
+            .kacSkinCard(16.dp),
+        cornerRadius = kacSkinCornerRadius(16.dp),
         onClick = onClickPrimary,
         onLongPress = if (group.apps.size > 1) onToggleExpand else null,
         showIndication = true,

@@ -1,5 +1,6 @@
 package me.weishu.kernelsu.ui.screen.flash
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.captionBar
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
@@ -21,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
@@ -37,7 +40,11 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -46,15 +53,20 @@ import me.weishu.kernelsu.ui.component.KeyEventBlocker
 import me.weishu.kernelsu.ui.component.dialog.ModalGlassDialog
 import me.weishu.kernelsu.ui.component.dialog.dialogActionFocus
 import me.weishu.kernelsu.ui.theme.LocalEnableBlur
+import me.weishu.kernelsu.ui.theme.kacSkinCard
+import me.weishu.kernelsu.ui.theme.kacSkinCornerRadius
+import me.weishu.kernelsu.ui.util.KacWatermark
 import me.weishu.kernelsu.ui.util.overScrollTopAppBar
 import me.weishu.kernelsu.ui.util.rememberBlurBackdrop
+import me.weishu.kernelsu.ui.util.rememberEffectiveBackdrop
+import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.blur.LayerBackdrop
+import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassDialogButton
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
@@ -85,6 +97,7 @@ fun FlashScreenMiuix(
     val scrollState = rememberScrollState()
     val scrollBehavior = MiuixScrollBehavior()
     val backdrop = rememberBlurBackdrop(enableBlur)
+    val effectiveBackdrop = rememberEffectiveBackdrop(backdrop)
     val blockVolumeKeys: (KeyEvent) -> Boolean = { it.key == Key.VolumeDown || it.key == Key.VolumeUp }
 
     val countdown = rememberJailbreakWarningCountdown(state.showJailbreakWarning)
@@ -130,7 +143,7 @@ fun FlashScreenMiuix(
                 state.flashingStatus,
                 onBack = actions.onBack,
                 onSave = actions.onSaveLog,
-                backdrop = backdrop,
+                backdrop = effectiveBackdrop,
                 scrollBehavior = scrollBehavior,
                 isContentScrolled = scrollState.canScrollBackward,
             )
@@ -139,7 +152,7 @@ fun FlashScreenMiuix(
             if (state.flashingStatus == FlashingStatus.SUCCESS) {
                 val isRebootAction = state.showRebootAction
                 GlassFloatingActionButton(
-                    backdrop = backdrop,
+                    backdrop = effectiveBackdrop,
                     modifier = Modifier
                         .padding(
                             bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() +
@@ -188,12 +201,51 @@ fun FlashScreenMiuix(
                     scrollState.animateScrollTo(scrollState.maxValue)
                 }
                 Spacer(Modifier.height(innerPadding.calculateTopPadding()))
-                Text(
-                    modifier = Modifier.padding(8.dp),
-                    text = state.text,
-                    fontSize = 12.sp,
-                    fontFamily = FontFamily.Monospace,
-                )
+                val primaryColor = colorScheme.primary
+                val subColor = colorScheme.onSurfaceVariantSummary
+                val onSurfaceColor = colorScheme.onSurface
+                val styledOutput = remember(state.text, primaryColor, subColor, onSurfaceColor) {
+                    buildAnnotatedString {
+                        val lines = state.text.split("\n")
+                        lines.forEachIndexed { idx, line ->
+                            when {
+                                line in KacWatermark.asciiArtLines -> withStyle(
+                                    SpanStyle(color = primaryColor, fontWeight = FontWeight.SemiBold)
+                                ) { append(line) }
+                                line.startsWith("  KernelAC v") || line == "─────────────────────────────────────────" -> withStyle(
+                                    SpanStyle(color = subColor)
+                                ) { append(line) }
+                                else -> withStyle(SpanStyle(color = onSurfaceColor)) { append(line) }
+                            }
+                            if (idx < lines.lastIndex) append('\n')
+                        }
+                    }
+                }
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                        .kacSkinCard(20.dp),
+                    cornerRadius = kacSkinCornerRadius(20.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                    ) {
+                        BasicText(
+                            text = styledOutput,
+                            softWrap = false,
+                            style = TextStyle(
+                                fontFamily = KacWatermark.monoFontFamily,
+                                fontSize = 11.5.sp,
+                                lineHeight = 14.sp,
+                                color = onSurfaceColor,
+                            ),
+                        )
+                    }
+                }
                 Spacer(
                     Modifier.height(
                         12.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() +
@@ -211,7 +263,7 @@ private fun TopBar(
     status: FlashingStatus,
     onBack: () -> Unit = {},
     onSave: () -> Unit = {},
-    backdrop: LayerBackdrop?,
+    backdrop: Backdrop?,
     scrollBehavior: ScrollBehavior,
     isContentScrolled: Boolean,
 ) {

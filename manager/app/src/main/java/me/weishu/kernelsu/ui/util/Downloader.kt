@@ -79,7 +79,7 @@ private suspend fun checkNewVersionViaApi(): LatestVersionInfo {
         val match = versionPattern.find(name) ?: continue
         return LatestVersionInfo(
             versionCode = match.groupValues[2].toInt(),
-            downloadUrl = asset.getString("browser_download_url"),
+            downloadUrl = KacNetMirror.preferredDownloadUrl(asset.getString("browser_download_url")),
             changelog = changelog,
         )
     }
@@ -91,26 +91,30 @@ private suspend fun checkNewVersionViaApi(): LatestVersionInfo {
  * Resolves the latest release tag via github.com redirect and parses expanded_assets HTML.
  */
 private suspend fun checkNewVersionViaWebFallback(): LatestVersionInfo = withContext(Dispatchers.IO) {
-    val latestReq = Request.Builder()
-        .url("https://github.com/ACh4nc3/KernelAC/releases/latest")
-        .header("User-Agent", "KernelAC/1.0")
-        .build()
-    val tag = ksuApp.updateHttpClient.newCall(latestReq).execute().use { resp ->
-        val finalUrl = resp.request.url.toString()
-        val marker = "/releases/tag/"
-        val idx = finalUrl.indexOf(marker)
-        if (idx >= 0) finalUrl.substring(idx + marker.length).substringBefore('?').substringBefore('#') else ""
-    }
+    val latestUrl = "https://github.com/ACh4nc3/KernelAC/releases/latest"
+    val tag = runCatching {
+        KacNetMirror.executeWithFallback(ksuApp.updateHttpClient, listOf(latestUrl)) { resp, _ ->
+            val finalUrl = resp.request.url.toString()
+            val marker = "/releases/tag/"
+            val idx = finalUrl.indexOf(marker)
+            if (idx >= 0) {
+                finalUrl.substring(idx + marker.length).substringBefore('?').substringBefore('#')
+            } else {
+                // Mirror proxy may return HTML containing /releases/tag/vX.Y.Z without redirecting
+                val body = resp.body.string()
+                Regex("/ACh4nc3/KernelAC/releases/tag/(v[0-9A-Za-z._-]+)").find(body)?.groupValues?.getOrNull(1).orEmpty()
+            }
+        }
+    }.getOrDefault("")
     if (tag.isBlank()) return@withContext LatestVersionInfo()
 
-    val assetsReq = Request.Builder()
-        .url("https://github.com/ACh4nc3/KernelAC/releases/expanded_assets/$tag")
-        .header("User-Agent", "KernelAC/1.0")
-        .build()
-    val html = ksuApp.updateHttpClient.newCall(assetsReq).execute().use { resp ->
-        if (!resp.isSuccessful) return@withContext LatestVersionInfo()
-        resp.body.string()
-    }
+    val assetsUrl = "https://github.com/ACh4nc3/KernelAC/releases/expanded_assets/$tag"
+    val html = runCatching {
+        KacNetMirror.executeWithFallback(ksuApp.updateHttpClient, listOf(assetsUrl)) { resp, _ ->
+            resp.body.string()
+        }
+    }.getOrDefault("")
+    if (html.isBlank()) return@withContext LatestVersionInfo()
 
     val hrefPattern = Regex("/ACh4nc3/KernelAC/releases/download/[^\"'<>\\s]+\\.apk")
     val versionPattern = Regex("v(.+?)_(\\d+)-")
@@ -121,7 +125,7 @@ private suspend fun checkNewVersionViaWebFallback(): LatestVersionInfo = withCon
         val code = verMatch.groupValues[2].toIntOrNull() ?: continue
         return@withContext LatestVersionInfo(
             versionCode = code,
-            downloadUrl = "https://github.com$path",
+            downloadUrl = KacNetMirror.preferredDownloadUrl("https://github.com$path"),
             changelog = "KernelAC $tag",
         )
     }

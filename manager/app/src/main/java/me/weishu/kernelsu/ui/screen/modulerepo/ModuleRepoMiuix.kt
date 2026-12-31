@@ -94,11 +94,14 @@ import me.weishu.kernelsu.ui.screen.scriptrun.lastRunText
 import me.weishu.kernelsu.ui.theme.LocalEnableBlur
 import me.weishu.kernelsu.ui.theme.LocalModuleDescriptionMaxLines
 import me.weishu.kernelsu.ui.theme.isInDarkTheme
+import me.weishu.kernelsu.ui.theme.kacSkinCard
+import me.weishu.kernelsu.ui.theme.kacSkinCornerRadius
 import me.weishu.kernelsu.ui.util.horizontalOnly
 import me.weishu.kernelsu.ui.util.isDownloadAvailable
 import me.weishu.kernelsu.ui.util.overScrollTopAppBar
 import me.weishu.kernelsu.ui.util.rememberBlurBackdrop
 import me.weishu.kernelsu.ui.util.rememberContentReady
+import me.weishu.kernelsu.ui.util.rememberEffectiveBackdrop
 import me.weishu.kernelsu.ui.util.rememberTopBarOverlap
 import me.weishu.kernelsu.ui.util.shouldShowSplitPane
 import me.weishu.kernelsu.ui.util.verticalOnly
@@ -159,6 +162,7 @@ fun ModuleRepoScreenMiuix(
 
     val enableBlur = LocalEnableBlur.current
     val backdrop = rememberBlurBackdrop(enableBlur)
+    val effectiveBackdrop = rememberEffectiveBackdrop(backdrop)
     val isLoading = state.modules.isEmpty()
     val hadDataOnEntry = remember { state.modules.isNotEmpty() }
     val contentReady = hadDataOnEntry || rememberContentReady()
@@ -173,7 +177,7 @@ fun ModuleRepoScreenMiuix(
                 GlassTopAppBar(
                     expandable = !shouldShowSplitPane(),
                     contentModifier = Modifier.glassSearchBarTransition(searchStatus.shouldExpand(), enableBlur) { 1f },
-                    backdrop = backdrop,
+                    backdrop = effectiveBackdrop,
                     progressiveBlur = true,
                     title = stringResource(R.string.module_repos),
                     actions = {
@@ -318,7 +322,9 @@ fun ModuleRepoScreenMiuix(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 12.dp)
-                                    .padding(bottom = 12.dp),
+                                    .padding(bottom = 12.dp)
+                                    .kacSkinCard(16.dp),
+                                cornerRadius = kacSkinCornerRadius(16.dp),
                                 insideMargin = PaddingValues(16.dp),
                                 showIndication = true,
                                 onClick = { actions.onOpenRepoDetail(module) }) {
@@ -413,7 +419,9 @@ fun ModuleRepoScreenMiuix(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp)
-                            .padding(bottom = 12.dp),
+                            .padding(bottom = 12.dp)
+                            .kacSkinCard(16.dp),
+                        cornerRadius = kacSkinCornerRadius(16.dp),
                         insideMargin = PaddingValues(16.dp),
                         showIndication = true,
                         pressFeedbackType = PressFeedbackType.Sink,
@@ -723,6 +731,8 @@ private fun ReleasesPage(
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp)
                     .padding(bottom = 12.dp)
+                    .kacSkinCard(16.dp),
+                cornerRadius = kacSkinCornerRadius(16.dp),
             ) {
                 Column {
                     Row(
@@ -973,7 +983,9 @@ private fun InfoCardMiuix(title: String, verticalPadding: Dp = 16.dp, rows: List
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp)
-            .padding(bottom = 6.dp),
+            .padding(bottom = 6.dp)
+            .kacSkinCard(16.dp),
+        cornerRadius = kacSkinCornerRadius(16.dp),
         insideMargin = PaddingValues(horizontal = 16.dp, vertical = verticalPadding)
     ) {
         Column {
@@ -1156,8 +1168,9 @@ fun ModuleRepoDetailScreenMiuix(
     val confirmDialog = rememberConfirmDialog(onConfirm = { pendingDownload?.invoke() })
 
     val backdrop = rememberBlurBackdrop(enableBlur)
-    val blurActive = backdrop != null
-    val tabBackdrop = backdrop ?: rememberLayerBackdrop()
+    val effectiveBackdrop = rememberEffectiveBackdrop(backdrop)
+    val blurActive = effectiveBackdrop != null
+    val tabBackdrop = effectiveBackdrop ?: rememberLayerBackdrop()
 
     val tabs = listOf(
         stringResource(R.string.tab_readme), stringResource(R.string.tab_releases), stringResource(R.string.tab_info)
@@ -1215,9 +1228,9 @@ fun ModuleRepoDetailScreenMiuix(
                         .matchParentSize()
                         .graphicsLayer { alpha = backgroundAlpha() }
                         .then(
-                            if (backdrop != null) {
+                            if (effectiveBackdrop != null) {
                                 Modifier.progressiveTextureBlur(
-                                    backdrop = backdrop,
+                                    backdrop = effectiveBackdrop,
                                     shape = RectangleShape,
                                     blurRadius = GlassTopAppBarDefaults.ProgressiveBlurRadius.value,
                                     gradient = ProgressiveBlur.Top.copy(curve = 0.6f),
@@ -1231,7 +1244,7 @@ fun ModuleRepoDetailScreenMiuix(
                 )
                 GlassTopAppBar(
                     expandable = !shouldShowSplitPane(),
-                    backdrop = backdrop,
+                    backdrop = effectiveBackdrop,
                     title = state.detail?.module?.moduleName ?: module.moduleName,
                     isContentScrolled = contentUnderTopBar,
                     backgroundAlpha = { 0f },

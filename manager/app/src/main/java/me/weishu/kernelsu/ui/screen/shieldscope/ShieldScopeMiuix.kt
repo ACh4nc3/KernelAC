@@ -37,6 +37,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -47,12 +48,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import me.weishu.kernelsu.R
 import me.weishu.kernelsu.ui.component.AppIconImage
+import me.weishu.kernelsu.ui.theme.LocalBackgroundImagePath
 import me.weishu.kernelsu.ui.theme.LocalEnableBlur
+import me.weishu.kernelsu.ui.theme.LocalKacUiSkin
 import me.weishu.kernelsu.ui.theme.isInDarkTheme
+import me.weishu.kernelsu.ui.theme.kacSkinCard
+import me.weishu.kernelsu.ui.theme.kacSkinCornerRadius
 import me.weishu.kernelsu.ui.util.KeyboxCertKind
 import me.weishu.kernelsu.ui.util.KeyboxCrlStatus
 import me.weishu.kernelsu.ui.util.overScrollTopAppBar
 import me.weishu.kernelsu.ui.util.rememberBlurBackdrop
+import me.weishu.kernelsu.ui.util.rememberEffectiveBackdrop
 import me.weishu.kernelsu.ui.viewmodel.ShieldAppItem
 import me.weishu.kernelsu.ui.viewmodel.ShieldFilterMode
 import me.weishu.kernelsu.ui.viewmodel.ShieldScopeUiState
@@ -88,15 +94,17 @@ fun ShieldScopeScreenMiuix(
     val scrollBehavior = MiuixScrollBehavior()
     val enableBlur = LocalEnableBlur.current
     val backdrop = rememberBlurBackdrop(enableBlur)
+    val effectiveBackdrop = rememberEffectiveBackdrop(backdrop)
     val isDark = isInDarkTheme()
+    val hasCustomBg = LocalBackgroundImagePath.current.isNotEmpty() || LocalKacUiSkin.current.isAcg
     val emerald = if (isDark) ShieldEmeraldDark else ShieldEmeraldLight
-    val cardBg = if (isDark) Color(0xFF1C1C1E) else Color(0xFFFFFFFF)
-    val fieldBg = if (isDark) Color(0xFF262629) else Color(0xFFEFEFF4)
+    val cardBg = colorScheme.surfaceContainer
+    val fieldBg = colorScheme.secondaryContainer.copy(alpha = if (hasCustomBg) 0.72f else 0.90f)
 
     Scaffold(
         topBar = {
             GlassTopAppBar(
-                backdrop = backdrop,
+                backdrop = effectiveBackdrop,
                 progressiveBlur = true,
                 title = stringResource(R.string.kac_shield_scope_title),
                 navigationIcon = {
@@ -146,12 +154,14 @@ fun ShieldScopeScreenMiuix(
                 // 1. Obsidian Engine Summary Card
                 item(key = "engine_header") {
                     val engine = state.engineStatus
-                    val heroBg = if (isDark) ShieldHeroOledBg else ShieldHeroBg
+                    val heroBg = (if (isDark) ShieldHeroOledBg else ShieldHeroBg).copy(alpha = if (hasCustomBg) 0.86f else 1f)
                     val accent = if (engine.nativeStealthEnabled && engine.hasRoot) ShieldEmeraldDark else ShieldAmberDark
 
                     Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        cornerRadius = 22.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .kacSkinCard(22.dp),
+                        cornerRadius = kacSkinCornerRadius(22.dp),
                         colors = CardDefaults.defaultColors(color = heroBg, contentColor = Color(0xFFF5F5F7)),
                     ) {
                         Box(
@@ -280,11 +290,13 @@ fun ShieldScopeScreenMiuix(
                 // 2. Search & Filter Strip
                 item(key = "search_filter") {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        val searchRadius = kacSkinCornerRadius(16.dp)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
+                                .clip(RoundedCornerShape(searchRadius))
                                 .background(fieldBg)
+                                .kacSkinCard(16.dp)
                                 .padding(horizontal = 14.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -425,8 +437,10 @@ private fun CloudSuiteCardMiuix(
     }
 
     Card(
-        modifier = Modifier.fillMaxWidth(),
-        cornerRadius = 20.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .kacSkinCard(20.dp),
+        cornerRadius = kacSkinCornerRadius(20.dp),
         colors = CardDefaults.defaultColors(color = cardBg, contentColor = colorScheme.onSurface),
     ) {
         Column(
@@ -457,8 +471,8 @@ private fun CloudSuiteCardMiuix(
                             .padding(horizontal = 8.dp, vertical = 3.dp),
                     ) {
                         Text(
-                            text = if (suite.allReady) {
-                                stringResource(R.string.kac_suite_ready, suite.activeCount, suite.totalCount)
+                            text = if (suite.allCoreReady) {
+                                stringResource(R.string.kac_suite_core_ready)
                             } else {
                                 "${suite.activeCount}/${suite.totalCount}"
                             },
@@ -487,16 +501,15 @@ private fun CloudSuiteCardMiuix(
                 if (suite.hasRoot) {
                     val primaryText = when {
                         state.isSuiteBusy -> stringResource(R.string.kac_suite_working)
-                        !suite.allReady -> stringResource(R.string.kac_suite_init_btn)
                         else -> stringResource(R.string.kac_suite_tune_btn)
                     }
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
-                            .background(if (!suite.allReady) emerald else emerald.copy(alpha = if (isDark) 0.18f else 0.12f))
+                            .background(emerald.copy(alpha = if (isDark) 0.18f else 0.12f))
                             .clickable(
                                 enabled = !state.isSuiteBusy,
-                                onClick = if (!suite.allReady) actions.onInitializeSuite else actions.onAutoTuneSuite,
+                                onClick = actions.onAutoTuneSuite,
                             )
                             .padding(horizontal = 12.dp, vertical = 6.dp),
                     ) {
@@ -504,7 +517,7 @@ private fun CloudSuiteCardMiuix(
                             text = primaryText,
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.Medium,
-                            color = if (!suite.allReady) Color(0xFF111114) else emerald,
+                            color = emerald,
                         )
                     }
                 }
@@ -691,10 +704,12 @@ private fun CloudSuiteCardMiuix(
             }
 
             if (!state.suiteStatusMessage.isNullOrEmpty()) {
+                val msg = state.suiteStatusMessage
+                val isErr = msg.contains("失败") || msg.contains("警告") || msg.contains("吊销") || msg.contains("无法")
                 Text(
-                    text = state.suiteStatusMessage,
+                    text = msg,
                     fontSize = 11.5.sp,
-                    color = emerald,
+                    color = if (isErr) redAlert else emerald,
                 )
             }
         }
@@ -735,7 +750,7 @@ private fun FilterPill(
     onClick: () -> Unit,
 ) {
     val isDark = isInDarkTheme()
-    val bg = if (selected) emerald.copy(alpha = if (isDark) 0.22f else 0.14f) else unselectedBg
+    val bg = if (selected) emerald.copy(alpha = if (isDark) 0.26f else 0.18f).compositeOver(colorScheme.surfaceContainer) else unselectedBg
     val fg = if (selected) emerald else colorScheme.onSurfaceVariantSummary
     Box(
         modifier = Modifier
@@ -763,8 +778,10 @@ private fun ShieldAppRowMiuix(
     onToggle: () -> Unit,
 ) {
     Card(
-        modifier = Modifier.fillMaxWidth(),
-        cornerRadius = 18.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .kacSkinCard(18.dp),
+        cornerRadius = kacSkinCornerRadius(18.dp),
         colors = CardDefaults.defaultColors(color = cardBg, contentColor = colorScheme.onSurface),
         onClick = { if (enabled) onToggle() },
         showIndication = enabled,

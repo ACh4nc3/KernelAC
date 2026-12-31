@@ -102,12 +102,15 @@ import me.weishu.kernelsu.ui.component.miuix.searchPageModifier
 import me.weishu.kernelsu.ui.theme.LocalEnableBlur
 import me.weishu.kernelsu.ui.theme.LocalModuleDescriptionMaxLines
 import me.weishu.kernelsu.ui.theme.isInDarkTheme
+import me.weishu.kernelsu.ui.theme.kacSkinCard
+import me.weishu.kernelsu.ui.theme.kacSkinCornerRadius
 import me.weishu.kernelsu.ui.util.LocalPageBackdrop
 import me.weishu.kernelsu.ui.util.getFileName
 import me.weishu.kernelsu.ui.util.horizontalOnly
 import me.weishu.kernelsu.ui.util.overScrollTopAppBar
 import me.weishu.kernelsu.ui.util.reboot
 import me.weishu.kernelsu.ui.util.rememberBlurBackdrop
+import me.weishu.kernelsu.ui.util.rememberEffectiveBackdrop
 import me.weishu.kernelsu.ui.util.rememberTopBarOverlap
 import me.weishu.kernelsu.ui.util.shouldShowSplitPane
 import me.weishu.kernelsu.ui.util.verticalOnly
@@ -245,6 +248,7 @@ fun ModulePagerMiuix(
     val refreshTick = remember { mutableIntStateOf(0) }
 
     val backdrop = rememberBlurBackdrop(enableBlur)
+    val effectiveBackdrop = rememberEffectiveBackdrop(backdrop)
 
     Box(Modifier.fillMaxSize()) {
         Scaffold(
@@ -257,7 +261,7 @@ fun ModulePagerMiuix(
                     expandable = !shouldShowSplitPane(),
                     titleAlpha = LocalRailTitleAlpha.current,
                     centerObstructionStart = LocalRailCenterObstructionStart.current(),
-                    backdrop = backdrop,
+                    backdrop = effectiveBackdrop,
                     progressiveBlur = true,
                     title = stringResource(R.string.module),
                     actions = {
@@ -349,7 +353,7 @@ fun ModulePagerMiuix(
                         }
                     }
                     GlassFloatingActionButton(
-                        backdrop = backdrop,
+                        backdrop = effectiveBackdrop,
                         modifier = Modifier
                             .padding(bottom = bottomInnerPadding + 20.dp, end = 20.dp),
                         onClick = {
@@ -737,7 +741,9 @@ fun ModuleItem(
     Card(
         modifier = Modifier
             .padding(horizontal = 12.dp)
-            .padding(bottom = 12.dp),
+            .padding(bottom = 12.dp)
+            .kacSkinCard(16.dp),
+        cornerRadius = kacSkinCornerRadius(16.dp),
         insideMargin = PaddingValues(16.dp),
         onClick = if (hasDescription) {
             { expanded = !expanded }

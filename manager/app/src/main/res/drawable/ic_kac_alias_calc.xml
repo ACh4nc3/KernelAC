@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Crisp Dark Graphite Calculator Backdrop -->
+    <path
+        android:fillColor="#181C24"
+        android:pathData="M0,0h108v108h-108z" />
+    <!-- Top Display Screen (centered 60x18) -->
+    <path
+        android:fillColor="#2D3748"
+        android:pathData="M29,24 H79 A5,5 0 0,1 84,29 V38 A5,5 0 0,1 79,43 H29 A5,5 0 0,1 24,38 V29 A5,5 0 0,1 29,24 Z" />
+    <!-- Subtle Digital Readout Bar on right of screen -->
+    <path
+        android:fillColor="#E2E8F0"
+        android:pathData="M60,31 H77 A2.5,2.5 0 0,1 77,36 H60 A2.5,2.5 0 0,1 60,31 Z" />
+    <!-- Row 1: 3 exact symmetric 14dp rounded keys (x=24..38, 47..61, 70..84; y=50..64) -->
+    <path
+        android:fillColor="#475569"
+        android:pathData="M28,50 H34 A4,4 0 0,1 38,54 V60 A4,4 0 0,1 34,64 H28 A4,4 0 0,1 24,60 V54 A4,4 0 0,1 28,50 Z" />
+    <path
+        android:fillColor="#475569"
+        android:pathData="M51,50 H57 A4,4 0 0,1 61,54 V60 A4,4 0 0,1 57,64 H51 A4,4 0 0,1 47,60 V54 A4,4 0 0,1 51,50 Z" />
+    <path
+        android:fillColor="#F97316"
+        android:pathData="M74,50 H80 A4,4 0 0,1 84,54 V60 A4,4 0 0,1 80,64 H74 A4,4 0 0,1 70,60 V54 A4,4 0 0,1 74,50 Z" />
+    <!-- Row 2: 3 exact symmetric 14dp rounded keys (y=70..84) -->
+    <path
+        android:fillColor="#475569"
+        android:pathData="M28,70 H34 A4,4 0 0,1 38,74 V80 A4,4 0 0,1 34,84 H28 A4,4 0 0,1 24,80 V74 A4,4 0 0,1 28,70 Z" />
+    <path
+        android:fillColor="#475569"
+        android:pathData="M51,70 H57 A4,4 0 0,1 61,74 V80 A4,4 0 0,1 57,84 H51 A4,4 0 0,1 47,80 V74 A4,4 0 0,1 51,70 Z" />
+    <path
+        android:fillColor="#F97316"
+        android:pathData="M74,70 H80 A4,4 0 0,1 84,74 V80 A4,4 0 0,1 80,84 H74 A4,4 0 0,1 70,80 V74 A4,4 0 0,1 74,70 Z" />
+    <!-- Crisp White '+' on top-right orange key & '=' on bottom-right orange key -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M76,53.5 H78 V60.5 H76 Z M73.5,56 H80.5 V58 H73.5 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M73.5,74.8 H80.5 V76.5 H73.5 Z M73.5,77.8 H80.5 V79.5 H73.5 Z" />
+</vector>

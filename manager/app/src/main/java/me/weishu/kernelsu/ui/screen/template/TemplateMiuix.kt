@@ -58,9 +58,12 @@ import me.weishu.kernelsu.data.model.TemplateInfo
 import me.weishu.kernelsu.ui.component.miuix.GlassMenuButton
 import me.weishu.kernelsu.ui.component.miuix.GlassMenuItem
 import me.weishu.kernelsu.ui.theme.LocalEnableBlur
+import me.weishu.kernelsu.ui.theme.kacSkinCard
+import me.weishu.kernelsu.ui.theme.kacSkinCornerRadius
 import me.weishu.kernelsu.ui.util.horizontalOnly
 import me.weishu.kernelsu.ui.util.overScrollTopAppBar
 import me.weishu.kernelsu.ui.util.rememberBlurBackdrop
+import me.weishu.kernelsu.ui.util.rememberEffectiveBackdrop
 import me.weishu.kernelsu.ui.util.shouldShowSplitPane
 import me.weishu.kernelsu.ui.util.verticalOnly
 import me.weishu.kernelsu.ui.util.withContentPadding
@@ -77,7 +80,7 @@ import top.yukonga.miuix.kmp.basic.SnackbarHostState
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
-import top.yukonga.miuix.kmp.blur.LayerBackdrop
+import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassFloatingActionButton
 import top.yukonga.miuix.kmp.glass.GlassIconButton
@@ -135,6 +138,7 @@ fun AppProfileTemplateScreenMiuix(
     )
     val enableBlur = LocalEnableBlur.current
     val backdrop = rememberBlurBackdrop(enableBlur)
+    val effectiveBackdrop = rememberEffectiveBackdrop(backdrop)
 
     Scaffold(
         topBar = {
@@ -143,12 +147,12 @@ fun AppProfileTemplateScreenMiuix(
                 onImport = actions.onImport,
                 onExport = actions.onExport,
                 scrollBehavior = scrollBehavior,
-                backdrop = backdrop,
+                backdrop = effectiveBackdrop,
             )
         },
         floatingActionButton = {
             GlassFloatingActionButton(
-                backdrop = backdrop,
+                backdrop = effectiveBackdrop,
                 onClick = actions.onCreateTemplate,
                 modifier = Modifier
                     .offset {
@@ -260,7 +264,10 @@ private fun TemplateItem(
     onClick: () -> Unit,
 ) {
     Card(
-        modifier = Modifier.padding(bottom = 12.dp),
+        modifier = Modifier
+            .padding(bottom = 12.dp)
+            .kacSkinCard(16.dp),
+        cornerRadius = kacSkinCornerRadius(16.dp),
         onClick = onClick,
         showIndication = true,
         pressFeedbackType = PressFeedbackType.Sink
@@ -364,7 +371,7 @@ private fun TopBar(
     onImport: () -> Unit = {},
     onExport: () -> Unit = {},
     scrollBehavior: ScrollBehavior,
-    backdrop: LayerBackdrop?,
+    backdrop: Backdrop?,
 ) {
     GlassTopAppBar(
         expandable = !shouldShowSplitPane(),

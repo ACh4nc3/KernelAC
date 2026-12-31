@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.Brightness3
 import androidx.compose.material.icons.filled.Brightness4
 import androidx.compose.material.icons.filled.Brightness7
 import androidx.compose.material.icons.rounded.AspectRatio
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
@@ -80,6 +81,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -167,6 +169,16 @@ fun ColorPaletteScreenMaterial(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
         uri?.let { actions.onImportThemeConfig(context, it) }
+    }
+    val pickFontLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        uri?.let { actions.onPickCustomFont(context, it) }
+    }
+    val pickBannerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri: Uri? ->
+        uri?.let { actions.onPickLocalHomeBanner(context, it) }
     }
 
     val isDark = currentColorMode.isDark || (currentColorMode.isSystem && isSystemInDarkTheme())
@@ -261,9 +273,9 @@ fun ColorPaletteScreenMaterial(
                     onSelect = { selectedCategoryName = it.name },
                     wide = wide,
                     containerColor = cs.surfaceBright,
-                    selectedContainerColor = cs.secondaryContainer,
+                    selectedContainerColor = cs.primary.copy(alpha = 0.22f).compositeOver(cs.surfaceBright),
                     contentColor = cs.onSurface,
-                    selectedContentColor = cs.onSecondaryContainer,
+                    selectedContentColor = cs.primary,
                     outlineColor = cs.outlineVariant,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                 )
@@ -294,9 +306,9 @@ fun ColorPaletteScreenMaterial(
                             onSelect = { selectedCategoryName = it.name },
                             wide = wide,
                             containerColor = cs.surfaceBright,
-                            selectedContainerColor = cs.secondaryContainer,
+                            selectedContainerColor = cs.primary.copy(alpha = 0.22f).compositeOver(cs.surfaceBright),
                             contentColor = cs.onSurface,
-                            selectedContentColor = cs.onSecondaryContainer,
+                            selectedContentColor = cs.primary,
                             outlineColor = cs.outlineVariant,
                             modifier = Modifier.padding(horizontal = 16.dp),
                         )
@@ -310,11 +322,34 @@ fun ColorPaletteScreenMaterial(
                                 currentUiMode = UiMode.Material,
                                 onSelectUiMode = actions.onSetUiMode,
                                 containerColor = cs.surfaceBright,
-                                selectedContainerColor = cs.secondaryContainer,
+                                selectedContainerColor = cs.primary.copy(alpha = 0.22f).compositeOver(cs.surfaceBright),
                                 contentColor = cs.onSurface,
-                                selectedContentColor = cs.onSecondaryContainer,
+                                selectedContentColor = cs.primary,
                                 secondaryTextColor = cs.onSurfaceVariant,
                                 outlineColor = cs.outlineVariant,
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                            )
+                        }
+
+                        item(key = "anime_studio") {
+                            KacVisualSkinGallery(
+                                selectedSkin = uiState.uiSkin,
+                                isFetching = uiState.isFetchingAnimeArt,
+                                hasHomeBanner = uiState.homeBannerPath.isNotEmpty(),
+                                cardColor = cs.surfaceBright,
+                                contentColor = cs.onSurface,
+                                accentColor = cs.primary,
+                                outlineColor = cs.outlineVariant,
+                                onSelectSkin = { skin -> actions.onSelectUiSkin(context, skin) },
+                                onFetchAnimeWallpaper = { actions.onFetchAnimeWallpaper(context) },
+                                onFetchHomeBanner = { actions.onFetchAnimeHomeBanner(context) },
+                                onPickLocalBanner = {
+                                    pickBannerLauncher.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                    )
+                                },
+                                onClearHomeBanner = { actions.onClearHomeBanner(context) },
+                                onImportFptPack = { importThemeLauncher.launch(arrayOf("*/*")) },
                                 modifier = Modifier.padding(horizontal = 16.dp),
                             )
                         }
@@ -522,9 +557,93 @@ fun ColorPaletteScreenMaterial(
                                 }
                             }
                         }
+                        item(key = "home_sticker_section_mat") {
+                            SegmentedColumn(
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                                content = buildList {
+                                    add {
+                                        SegmentedListItem(
+                                            onClick = {
+                                                pickBannerLauncher.launch(
+                                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                                )
+                                            },
+                                            headlineContent = { Text(stringResource(R.string.kac_home_sticker_pick)) },
+                                            supportingContent = {
+                                                Text(
+                                                    stringResource(
+                                                        if (uiState.homeBannerPath.isNotEmpty()) R.string.kac_home_sticker_active_summary
+                                                        else R.string.kac_home_sticker_pick_summary
+                                                    )
+                                                )
+                                            },
+                                            leadingContent = { Icon(Icons.Rounded.Image, contentDescription = null) },
+                                        )
+                                    }
+                                    add {
+                                        SegmentedListItem(
+                                            onClick = { actions.onFetchAnimeHomeBanner(context) },
+                                            headlineContent = { Text(stringResource(R.string.kac_home_sticker_random)) },
+                                            leadingContent = { Icon(Icons.Rounded.AutoAwesome, contentDescription = null) },
+                                        )
+                                    }
+                                    if (uiState.homeBannerPath.isNotEmpty()) {
+                                        add {
+                                            SegmentedListItem(
+                                                onClick = { actions.onClearHomeBanner(context) },
+                                                headlineContent = { Text(stringResource(R.string.kac_home_sticker_clear)) },
+                                                leadingContent = { Icon(Icons.Rounded.Delete, contentDescription = null) },
+                                            )
+                                        }
+                                    }
+                                },
+                            )
+                        }
                     }
 
                     KacThemeCategory.INTERFACE -> {
+                        item(key = "launcher_icon_section") {
+                            KacLauncherIconSelectorRow(
+                                selectedIconId = uiState.launcherIconId,
+                                cardColor = cs.surfaceBright,
+                                contentColor = cs.onSurface,
+                                accentColor = cs.primary,
+                                outlineColor = cs.outlineVariant,
+                                onSelectIcon = { actions.onSetLauncherIcon(context, it) },
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                            )
+                        }
+                        item(key = "custom_font_section") {
+                            SegmentedColumn(
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                                content = buildList {
+                                    add {
+                                        SegmentedListItem(
+                                            onClick = { pickFontLauncher.launch(arrayOf("font/*", "application/octet-stream", "*/*")) },
+                                            headlineContent = { Text(stringResource(R.string.kac_theme_pick_font)) },
+                                            supportingContent = {
+                                                Text(
+                                                    stringResource(
+                                                        if (uiState.customFontPath.isNotEmpty()) R.string.kac_theme_font_active
+                                                        else R.string.kac_theme_font_default
+                                                    )
+                                                )
+                                            },
+                                            leadingContent = { Icon(Icons.Rounded.Description, contentDescription = null) },
+                                        )
+                                    }
+                                    if (uiState.customFontPath.isNotEmpty()) {
+                                        add {
+                                            SegmentedListItem(
+                                                onClick = { actions.onClearCustomFont(context) },
+                                                headlineContent = { Text(stringResource(R.string.kac_theme_clear_font)) },
+                                                leadingContent = { Icon(Icons.Rounded.Delete, contentDescription = null) },
+                                            )
+                                        }
+                                    }
+                                },
+                            )
+                        }
                         item(key = "nav_toggles") {
                             SegmentedColumn(
                                 modifier = Modifier.padding(horizontal = 16.dp),

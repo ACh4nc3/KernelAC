@@ -45,6 +45,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -58,7 +59,11 @@ import me.weishu.kernelsu.ui.component.AppIconImage
 import me.weishu.kernelsu.ui.component.material.ExpressiveScaffold
 import me.weishu.kernelsu.ui.component.material.TopBarBackButton
 import me.weishu.kernelsu.ui.component.material.expressiveTopAppBarColors
+import me.weishu.kernelsu.ui.theme.LocalBackgroundImagePath
+import me.weishu.kernelsu.ui.theme.LocalKacUiSkin
 import me.weishu.kernelsu.ui.theme.isInDarkTheme
+import me.weishu.kernelsu.ui.theme.kacSkinCard
+import me.weishu.kernelsu.ui.theme.kacSkinShape
 import me.weishu.kernelsu.ui.util.KeyboxCertKind
 import me.weishu.kernelsu.ui.util.KeyboxCrlStatus
 import me.weishu.kernelsu.ui.viewmodel.ShieldAppItem
@@ -119,12 +124,13 @@ fun ShieldScopeScreenMaterial(
             ) {
                 item(key = "engine_header") {
                     val engine = state.engineStatus
-                    val heroBg = if (isDark) Color(0xFF16181C) else Color(0xFF141418)
+                    val hasCustomBg = LocalBackgroundImagePath.current.isNotEmpty() || LocalKacUiSkin.current.isAcg
+                    val heroBg = (if (isDark) Color(0xFF16181C) else Color(0xFF141418)).copy(alpha = if (hasCustomBg) 0.86f else 1f)
                     val accent = if (engine.nativeStealthEnabled && engine.hasRoot) MatShieldEmeraldDark else MatShieldAmberDark
 
                     Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(22.dp),
+                        modifier = Modifier.fillMaxWidth().kacSkinCard(22.dp),
+                        shape = kacSkinShape(22.dp),
                         color = heroBg,
                         contentColor = Color(0xFFF5F5F7),
                     ) {
@@ -253,8 +259,9 @@ fun ShieldScopeScreenMaterial(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
+                                .clip(kacSkinShape(16.dp))
                                 .background(fieldBg)
+                                .kacSkinCard(16.dp)
                                 .padding(horizontal = 14.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -392,8 +399,8 @@ private fun CloudSuiteCardMaterial(
     }
 
     Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier.fillMaxWidth().kacSkinCard(20.dp),
+        shape = kacSkinShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(
@@ -423,8 +430,8 @@ private fun CloudSuiteCardMaterial(
                             .padding(horizontal = 8.dp, vertical = 3.dp),
                     ) {
                         Text(
-                            text = if (suite.allReady) {
-                                stringResource(R.string.kac_suite_ready, suite.activeCount, suite.totalCount)
+                            text = if (suite.allCoreReady) {
+                                stringResource(R.string.kac_suite_core_ready)
                             } else {
                                 "${suite.activeCount}/${suite.totalCount}"
                             },
@@ -453,16 +460,15 @@ private fun CloudSuiteCardMaterial(
                 if (suite.hasRoot) {
                     val primaryText = when {
                         state.isSuiteBusy -> stringResource(R.string.kac_suite_working)
-                        !suite.allReady -> stringResource(R.string.kac_suite_init_btn)
                         else -> stringResource(R.string.kac_suite_tune_btn)
                     }
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
-                            .background(if (!suite.allReady) emerald else emerald.copy(alpha = if (isDark) 0.18f else 0.12f))
+                            .background(emerald.copy(alpha = if (isDark) 0.18f else 0.12f))
                             .clickable(
                                 enabled = !state.isSuiteBusy,
-                                onClick = if (!suite.allReady) actions.onInitializeSuite else actions.onAutoTuneSuite,
+                                onClick = actions.onAutoTuneSuite,
                             )
                             .padding(horizontal = 12.dp, vertical = 6.dp),
                     ) {
@@ -470,7 +476,7 @@ private fun CloudSuiteCardMaterial(
                             text = primaryText,
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.Medium,
-                            color = if (!suite.allReady) Color(0xFF111114) else emerald,
+                            color = emerald,
                         )
                     }
                 }
@@ -654,10 +660,12 @@ private fun CloudSuiteCardMaterial(
             }
 
             if (!state.suiteStatusMessage.isNullOrEmpty()) {
+                val msg = state.suiteStatusMessage
+                val isErr = msg.contains("失败") || msg.contains("警告") || msg.contains("吊销") || msg.contains("无法")
                 Text(
-                    text = state.suiteStatusMessage,
+                    text = msg,
                     fontSize = 11.5.sp,
-                    color = emerald,
+                    color = if (isErr) redAlert else emerald,
                 )
             }
         }
@@ -698,7 +706,7 @@ private fun MatFilterPill(
     onClick: () -> Unit,
 ) {
     val isDark = isInDarkTheme()
-    val bg = if (selected) emerald.copy(alpha = if (isDark) 0.22f else 0.14f) else unselectedBg
+    val bg = if (selected) emerald.copy(alpha = if (isDark) 0.24f else 0.16f).compositeOver(MaterialTheme.colorScheme.surfaceContainerLow) else unselectedBg
     val fg = if (selected) emerald else MaterialTheme.colorScheme.onSurfaceVariant
     Box(
         modifier = Modifier
@@ -725,8 +733,8 @@ private fun ShieldAppRowMaterial(
     onToggle: () -> Unit,
 ) {
     Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
+        modifier = Modifier.fillMaxWidth().kacSkinCard(18.dp),
+        shape = kacSkinShape(18.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         onClick = { if (enabled) onToggle() },
     ) {

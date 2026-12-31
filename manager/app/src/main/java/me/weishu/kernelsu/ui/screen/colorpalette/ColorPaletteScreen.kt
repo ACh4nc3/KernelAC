@@ -2,6 +2,7 @@ package me.weishu.kernelsu.ui.screen.colorpalette
 
 import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -42,7 +43,16 @@ fun ColorPaletteScreen() {
     val actions = ColorPaletteScreenActions(
         onBack = dropUnlessResumed { navigator.pop() },
         onSetUiMode = viewModel::setUiMode,
+        onSelectUiSkin = viewModel::applyUiSkin,
         onApplyPreset = viewModel::applyThemePreset,
+        onSelectAnimeChannel = viewModel::setAnimeChannel,
+        onFetchAnimeWallpaper = { ctx -> viewModel.fetchAnimeWallpaper(ctx, keepSkinColor = false) },
+        onFetchAnimeHomeBanner = viewModel::fetchAnimeHomeBanner,
+        onPickLocalHomeBanner = viewModel::pickLocalHomeBanner,
+        onClearHomeBanner = viewModel::clearHomeBanner,
+        onPickCustomFont = viewModel::pickCustomFont,
+        onClearCustomFont = viewModel::clearCustomFont,
+        onSetLauncherIcon = viewModel::setLauncherIcon,
         onSetThemeMode = viewModel::setThemeMode,
         onSetMiuixMonet = viewModel::setMiuixMonet,
         onSetMiuixPureBlack = viewModel::setMiuixPureBlack,

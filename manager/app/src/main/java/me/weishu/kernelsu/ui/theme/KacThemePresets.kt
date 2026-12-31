@@ -31,6 +31,7 @@ import me.weishu.kernelsu.R
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
+import java.util.concurrent.ConcurrentHashMap
 
 @Immutable
 data class KacThemePreset(
@@ -179,17 +180,28 @@ data class KacThemeConfigBackup(
     companion object {
         fun fromJsonString(raw: String): KacThemeConfigBackup? = runCatching {
             val obj = JSONObject(raw)
+            // Compatible with both KernelAC JSON and FolkPatch / FinaSU .fpt JSON exports
+            val fptKeyHex = obj.optString("primaryColor", obj.optString("seedColor", "")).trim().removePrefix("#")
+            val parsedFptColor = fptKeyHex.toLongOrNull(16)?.let { (0xFF000000L or it).toInt() }
+            val resolvedKeyColor = if (obj.has("keyColor")) obj.optInt("keyColor", 0) else (parsedFptColor ?: 0)
+            val resolvedAlpha = if (obj.has("cardBackgroundAlphaPercent")) {
+                obj.optInt("cardBackgroundAlphaPercent", 78)
+            } else if (obj.has("cardAlpha")) {
+                (obj.optDouble("cardAlpha", 0.78) * 100.0).toInt()
+            } else {
+                78
+            }
             KacThemeConfigBackup(
                 uiMode = obj.optString("uiMode", "miuix"),
-                themeMode = obj.optInt("themeMode", 0),
-                miuixMonet = obj.optBoolean("miuixMonet", false),
-                miuixPureBlack = obj.optBoolean("miuixPureBlack", true),
-                keyColor = obj.optInt("keyColor", 0),
+                themeMode = obj.optInt("themeMode", if (obj.optBoolean("darkTheme", false)) 5 else 0),
+                miuixMonet = obj.optBoolean("miuixMonet", resolvedKeyColor != 0),
+                miuixPureBlack = obj.optBoolean("miuixPureBlack", obj.optBoolean("amoled", true)),
+                keyColor = resolvedKeyColor,
                 colorStyle = obj.optString("colorStyle", PaletteStyle.TonalSpot.name),
                 colorSpec = obj.optString("colorSpec", "SPEC_2025"),
                 enableBlur = obj.optBoolean("enableBlur", true),
                 enableFloatingBottomBar = obj.optBoolean("enableFloatingBottomBar", true),
-                cardBackgroundAlphaPercent = obj.optInt("cardBackgroundAlphaPercent", 78).coerceIn(20, 100),
+                cardBackgroundAlphaPercent = resolvedAlpha.coerceIn(20, 100),
                 customBackgroundBlurPercent = obj.optInt("customBackgroundBlurPercent", 20).coerceIn(0, 100),
                 customBackgroundScrimPercent = obj.optInt("customBackgroundScrimPercent", 30).coerceIn(-60, 80),
             )
@@ -205,12 +217,9 @@ data class KacThemeConfigBackup(
 object KacWallpaperStore {
     private const val WALLPAPER_FILENAME = "kac_custom_wallpaper.jpg"
     private const val MAX_DECODE_DIM = 1600
+    private const val MAX_CACHE_ENTRIES = 3
 
-    @Volatile
-    private var cachedKey: String = ""
-
-    @Volatile
-    private var cachedBitmap: ImageBitmap? = null
+    private val bitmapCache = ConcurrentHashMap<String, ImageBitmap>()
 
     fun saveFromUri(context: Context, uri: Uri): String? = runCatching {
         val target = File(context.filesDir, WALLPAPER_FILENAME)
@@ -235,33 +244,35 @@ object KacWallpaperStore {
             decoded.compress(Bitmap.CompressFormat.JPEG, 90, out)
         }
         decoded.recycle()
-        cachedKey = ""
-        cachedBitmap = null
+        invalidateCache()
         target.absolutePath
     }.getOrNull()
+
+    fun invalidateCache() {
+        bitmapCache.clear()
+    }
 
     fun clear(context: Context) {
         runCatching {
             File(context.filesDir, WALLPAPER_FILENAME).delete()
         }
-        cachedKey = ""
-        cachedBitmap = null
+        invalidateCache()
     }
 
     suspend fun loadBitmap(path: String, updatedAt: Long): ImageBitmap? {
         if (path.isBlank()) return null
         val key = "$path#$updatedAt"
-        if (cachedKey == key && cachedBitmap != null) {
-            return cachedBitmap
-        }
+        bitmapCache[key]?.let { return it }
         return withContext(Dispatchers.IO) {
             val file = File(path)
             if (!file.isFile) return@withContext null
             runCatching {
                 val bmp = BitmapFactory.decodeFile(file.absolutePath) ?: return@runCatching null
                 val imageBitmap = bmp.asImageBitmap()
-                cachedKey = key
-                cachedBitmap = imageBitmap
+                if (bitmapCache.size >= MAX_CACHE_ENTRIES) {
+                    bitmapCache.keys.firstOrNull()?.let { bitmapCache.remove(it) }
+                }
+                bitmapCache[key] = imageBitmap
                 imageBitmap
             }.getOrNull()
         }

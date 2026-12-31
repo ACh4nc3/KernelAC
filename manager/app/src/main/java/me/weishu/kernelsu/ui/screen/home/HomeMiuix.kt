@@ -12,6 +12,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -54,6 +55,7 @@ import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -77,14 +79,22 @@ import me.weishu.kernelsu.ui.component.bottombar.miuixPageTopBarInsets
 import me.weishu.kernelsu.ui.component.dialog.rememberConfirmDialog
 import me.weishu.kernelsu.ui.component.miuix.WarningCard
 import me.weishu.kernelsu.ui.component.rebootlistpopup.RebootListPopupMiuix
+import me.weishu.kernelsu.ui.theme.KacUiSkin
+import me.weishu.kernelsu.ui.theme.LocalBackgroundImagePath
 import me.weishu.kernelsu.ui.theme.LocalEnableBlur
+import me.weishu.kernelsu.ui.theme.LocalKacUiSkin
 import me.weishu.kernelsu.ui.theme.isInDarkTheme
+import me.weishu.kernelsu.ui.theme.kacSkinCard
+import me.weishu.kernelsu.ui.theme.kacSkinCornerRadius
+import me.weishu.kernelsu.ui.theme.kacSkinShape
+import me.weishu.kernelsu.ui.theme.rememberKacWallpaperBitmap
 import me.weishu.kernelsu.ui.util.KacEnvReport
 import me.weishu.kernelsu.ui.util.KacMigrationInfo
 import me.weishu.kernelsu.ui.util.KacMigrationPhase
 import me.weishu.kernelsu.ui.util.KacMigrationUiState
 import me.weishu.kernelsu.ui.util.overScrollTopAppBar
 import me.weishu.kernelsu.ui.util.rememberBlurBackdrop
+import me.weishu.kernelsu.ui.util.rememberEffectiveBackdrop
 import me.weishu.kernelsu.ui.util.shouldShowSplitPane
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
@@ -118,13 +128,14 @@ fun HomePagerMiuix(
     val scrollBehavior = MiuixScrollBehavior()
     val enableBlur = LocalEnableBlur.current
     val backdrop = rememberBlurBackdrop(enableBlur)
+    val effectiveTopBackdrop = rememberEffectiveBackdrop(backdrop)
     var showShieldDetail by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
             TopBar(
                 scrollBehavior = scrollBehavior,
-                backdrop = backdrop,
+                backdrop = effectiveTopBackdrop,
             )
         },
         popupHost = { },
@@ -171,52 +182,96 @@ fun HomePagerMiuix(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
+                            if (state.homeBannerPath.isNotEmpty()) {
+                                HomeAnimeBannerCardMiuix(
+                                    path = state.homeBannerPath,
+                                    updatedAt = state.homeBannerUpdatedAt,
+                                    height = if (isLandscapeTablet) 210.dp else 176.dp,
+                                )
+                            }
+
                             WarningCardsSection(state = state, actions = actions)
 
                             if (isLandscapeTablet) {
-                                // Strict 2x2 flush-aligned Bento: Row 1 & Row 2 each lock left == right height
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(IntrinsicSize.Max),
-                                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                                ) {
-                                    HeroAnchorCard(
-                                        state = state,
-                                        actions = actions,
+                                if (state.isKacEnvGuardEnabled) {
+                                    // Strict 2x2 flush-aligned Bento: Row 1 & Row 2 each lock left == right height
+                                    Row(
                                         modifier = Modifier
-                                            .weight(5f)
-                                            .fillMaxHeight(),
-                                    )
-                                    ShieldSummaryCard(
-                                        envReport = state.envReport,
-                                        columns = 3,
-                                        onOpenDetail = { showShieldDetail = true },
-                                        onOpenShieldScope = actions.onOpenShieldScope,
+                                            .fillMaxWidth()
+                                            .height(IntrinsicSize.Max),
+                                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                    ) {
+                                        HeroAnchorCard(
+                                            state = state,
+                                            actions = actions,
+                                            modifier = Modifier
+                                                .weight(5f)
+                                                .fillMaxHeight(),
+                                        )
+                                        ShieldSummaryCard(
+                                            envReport = state.envReport,
+                                            columns = 3,
+                                            onOpenDetail = { showShieldDetail = true },
+                                            onOpenShieldScope = actions.onOpenShieldScope,
+                                            modifier = Modifier
+                                                .weight(7f)
+                                                .fillMaxHeight()
+                                                .kacSkinCard(22.dp),
+                                        )
+                                    }
+                                    Row(
                                         modifier = Modifier
-                                            .weight(7f)
-                                            .fillMaxHeight(),
-                                    )
-                                }
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(IntrinsicSize.Max),
-                                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                                ) {
-                                    RuntimeOverviewCard(
-                                        state = state,
-                                        actions = actions,
+                                            .fillMaxWidth()
+                                            .height(IntrinsicSize.Max),
+                                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                    ) {
+                                        RuntimeOverviewCard(
+                                            state = state,
+                                            actions = actions,
+                                            modifier = Modifier
+                                                .weight(5f)
+                                                .fillMaxHeight()
+                                                .kacSkinCard(22.dp),
+                                        )
+                                        DeviceKernelCard(
+                                            systemInfo = state.systemInfo,
+                                            twoColumns = true,
+                                            modifier = Modifier
+                                                .weight(7f)
+                                                .fillMaxHeight()
+                                                .kacSkinCard(22.dp),
+                                        )
+                                    }
+                                } else {
+                                    // Balanced Bento without Environment Shield card
+                                    Row(
                                         modifier = Modifier
-                                            .weight(5f)
-                                            .fillMaxHeight(),
-                                    )
+                                            .fillMaxWidth()
+                                            .height(IntrinsicSize.Max),
+                                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                    ) {
+                                        HeroAnchorCard(
+                                            state = state,
+                                            actions = actions,
+                                            modifier = Modifier
+                                                .weight(5f)
+                                                .fillMaxHeight(),
+                                        )
+                                        RuntimeOverviewCard(
+                                            state = state,
+                                            actions = actions,
+                                            modifier = Modifier
+                                                .weight(7f)
+                                                .fillMaxHeight()
+                                                .kacSkinCard(22.dp),
+                                        )
+                                    }
                                     DeviceKernelCard(
                                         systemInfo = state.systemInfo,
                                         twoColumns = true,
                                         modifier = Modifier
-                                            .weight(7f)
-                                            .fillMaxHeight(),
+                                            .fillMaxWidth()
+                                            .kacSkinCard(22.dp),
                                     )
                                 }
                                 Row(
@@ -229,14 +284,16 @@ fun HomePagerMiuix(
                                         onOpenGitHub = { actions.onOpenUrl("https://github.com/ACh4nc3/KernelAC") },
                                         modifier = Modifier
                                             .weight(5f)
-                                            .fillMaxHeight(),
+                                            .fillMaxHeight()
+                                            .kacSkinCard(22.dp),
                                     )
                                     TelegramChannelCardMiuix(
                                         onOpenTelegram = actions.onOpenTelegram,
                                         onOpenAbout = actions.onOpenAbout,
                                         modifier = Modifier
                                             .weight(7f)
-                                            .fillMaxHeight(),
+                                            .fillMaxHeight()
+                                            .kacSkinCard(22.dp),
                                     )
                                 }
                             } else {
@@ -245,31 +302,33 @@ fun HomePagerMiuix(
                                     actions = actions,
                                     modifier = Modifier.fillMaxWidth(),
                                 )
-                                ShieldSummaryCard(
-                                    envReport = state.envReport,
-                                    columns = if (isPortraitTablet) 3 else 2,
-                                    onOpenDetail = { showShieldDetail = true },
-                                    onOpenShieldScope = actions.onOpenShieldScope,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
+                                if (state.isKacEnvGuardEnabled) {
+                                    ShieldSummaryCard(
+                                        envReport = state.envReport,
+                                        columns = if (isPortraitTablet) 3 else 2,
+                                        onOpenDetail = { showShieldDetail = true },
+                                        onOpenShieldScope = actions.onOpenShieldScope,
+                                        modifier = Modifier.fillMaxWidth().kacSkinCard(22.dp),
+                                    )
+                                }
                                 RuntimeOverviewCard(
                                     state = state,
                                     actions = actions,
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier.fillMaxWidth().kacSkinCard(22.dp),
                                 )
                                 DeviceKernelCard(
                                     systemInfo = state.systemInfo,
                                     twoColumns = isPortraitTablet,
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier.fillMaxWidth().kacSkinCard(22.dp),
                                 )
                                 SupportCardMiuix(
                                     onOpenGitHub = { actions.onOpenUrl("https://github.com/ACh4nc3/KernelAC") },
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier.fillMaxWidth().kacSkinCard(22.dp),
                                 )
                                 TelegramChannelCardMiuix(
                                     onOpenTelegram = actions.onOpenTelegram,
                                     onOpenAbout = actions.onOpenAbout,
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier.fillMaxWidth().kacSkinCard(22.dp),
                                 )
                             }
 
@@ -353,29 +412,6 @@ private fun WarningCardsSection(
     if (state.showRootWarning) {
         WarningCard(stringResource(id = R.string.grant_root_failed))
     }
-    if (state.envReport.hasRoot && state.envReport.suiteMissingCoreCount > 0 && !state.suitePromptDismissed) {
-        WarningCard(
-            message = stringResource(R.string.kac_home_suite_init_prompt, state.envReport.suiteMissingCoreCount),
-            level = WarningLevel.Notice,
-            onClick = actions.onOpenShieldScope,
-            action = {
-                Box(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.14f))
-                        .clickable(onClick = actions.onDismissSuitePrompt)
-                        .padding(5.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = stringResource(R.string.kac_dismiss_banner),
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
-            },
-        )
-    }
 }
 
 @Composable
@@ -415,7 +451,7 @@ private fun UpdateCard(
 @Composable
 private fun TopBar(
     scrollBehavior: ScrollBehavior,
-    backdrop: LayerBackdrop?,
+    backdrop: top.yukonga.miuix.kmp.blur.Backdrop?,
 ) {
     GlassTopAppBar(
         expandable = !shouldShowSplitPane(),
@@ -440,14 +476,21 @@ private fun HeroAnchorCard(
     modifier: Modifier = Modifier,
 ) {
     val isDark = isInDarkTheme()
+    val uiSkin = LocalKacUiSkin.current
     val isWorking = state.ksuVersion != null
     val isGkiUninstalled = !isWorking && state.kernelVersion.isGKI()
     val accent = when {
+        uiSkin.isAcg && isWorking -> uiSkin.accentColor
         isWorking -> KacEmeraldDark
         isGkiUninstalled -> KacAmberDark
         else -> KacCrimsonDark
     }
-    val heroBg = if (isDark) KacHeroOledBg else KacHeroDarkBg
+    val heroBg = when (uiSkin) {
+        KacUiSkin.NATIVE -> if (isDark) KacHeroOledBg else KacHeroDarkBg
+        KacUiSkin.SAKURA_GLASS -> Color(0xFF281222).copy(alpha = 0.78f)
+        KacUiSkin.STARRAIL_HUD -> Color(0xFF0E1A36).copy(alpha = 0.80f)
+        KacUiSkin.NEON_MIKU -> Color(0xFF0A1D24).copy(alpha = 0.80f)
+    }
 
     val modePill = when {
         isWorking -> {
@@ -485,8 +528,8 @@ private fun HeroAnchorCard(
     }
 
     Card(
-        modifier = modifier,
-        cornerRadius = 22.dp,
+        modifier = modifier.kacSkinCard(22.dp),
+        cornerRadius = kacSkinCornerRadius(22.dp),
         colors = CardDefaults.defaultColors(
             color = heroBg,
             contentColor = Color(0xFFF5F5F7),
@@ -501,10 +544,20 @@ private fun HeroAnchorCard(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
-                    Brush.radialGradient(
-                        colors = listOf(accent.copy(alpha = 0.16f), Color.Transparent),
-                        radius = 420f,
-                    )
+                    if (uiSkin.isAcg) {
+                        Brush.linearGradient(
+                            colors = listOf(
+                                uiSkin.accentColor.copy(alpha = 0.24f),
+                                Color.Transparent,
+                                uiSkin.secondaryAccent.copy(alpha = 0.16f),
+                            )
+                        )
+                    } else {
+                        Brush.radialGradient(
+                            colors = listOf(accent.copy(alpha = 0.16f), Color.Transparent),
+                            radius = 420f,
+                        )
+                    }
                 )
         ) {
             Column(
@@ -587,8 +640,8 @@ private fun HeroAnchorCard(
                 ) {
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(if (isWorking) KacEmeraldDark else Color(0xFFF5F5F7))
+                            .clip(kacSkinShape(999.dp))
+                            .background(if (isWorking) accent else Color(0xFFF5F5F7))
                             .clickable(
                                 enabled = state.shieldActionState != ShieldActionState.RUNNING,
                                 onClick = primaryButtonClick,
@@ -658,14 +711,19 @@ private fun ShieldSummaryCard(
     modifier: Modifier = Modifier,
 ) {
     val isDark = isInDarkTheme()
-    val emerald = if (isDark) KacEmeraldDark else KacEmeraldLight
-    val amber = if (isDark) KacAmberDark else KacAmberLight
-    val cardColor = when {
-        isDynamicColor -> colorScheme.surfaceContainer
-        isDark -> Color(0xFF1C1C1E)
-        else -> Color(0xFFFFFFFF)
+    val uiSkin = LocalKacUiSkin.current
+    val hasCustomBg = LocalBackgroundImagePath.current.isNotEmpty() || uiSkin.isAcg
+    val emerald = when {
+        uiSkin.isAcg -> uiSkin.accentColor
+        isDynamicColor -> colorScheme.primary
+        isDark -> KacEmeraldDark
+        else -> KacEmeraldLight
     }
-    val chipBg = if (isDark) Color(0xFF2C2C2E) else Color(0xFFEFEFF4)
+    val amber = if (isDark) KacAmberDark else KacAmberLight
+    val cardColor = colorScheme.surfaceContainer
+    val chipBg = colorScheme.secondaryContainer.copy(alpha = if (hasCustomBg) 0.76f else 0.92f)
+    val chipShape = kacSkinShape(13.dp)
+    val chipBorderColor = if (uiSkin.isAcg) uiSkin.accentColor.copy(alpha = 0.28f) else colorScheme.outline.copy(alpha = 0.14f)
 
     val badgeText = when {
         !envReport.hasRoot -> stringResource(R.string.kac_shield_standby)
@@ -674,8 +732,8 @@ private fun ShieldSummaryCard(
     }
     val badgeBg = when {
         !envReport.hasRoot -> chipBg
-        envReport.allClear -> emerald.copy(alpha = if (isDark) 0.18f else 0.12f)
-        else -> amber.copy(alpha = if (isDark) 0.18f else 0.12f)
+        envReport.allClear -> emerald.copy(alpha = if (isDark) 0.20f else 0.14f)
+        else -> amber.copy(alpha = if (isDark) 0.20f else 0.14f)
     }
     val badgeFg = when {
         !envReport.hasRoot -> colorScheme.onSurfaceVariantSummary
@@ -694,7 +752,7 @@ private fun ShieldSummaryCard(
 
     Card(
         modifier = modifier,
-        cornerRadius = 22.dp,
+        cornerRadius = kacSkinCornerRadius(22.dp),
         colors = CardDefaults.defaultColors(color = cardColor, contentColor = colorScheme.onSurface),
         onClick = onOpenDetail,
         pressFeedbackType = PressFeedbackType.Sink,
@@ -723,7 +781,7 @@ private fun ShieldSummaryCard(
                         )
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
+                                .clip(kacSkinShape(999.dp))
                                 .background(badgeBg)
                                 .padding(horizontal = 9.dp, vertical = 3.dp),
                         ) {
@@ -737,8 +795,8 @@ private fun ShieldSummaryCard(
                     }
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(emerald.copy(alpha = if (isDark) 0.16f else 0.11f))
+                            .clip(kacSkinShape(999.dp))
+                            .background(emerald.copy(alpha = if (isDark) 0.18f else 0.13f))
                             .clickable(onClick = onOpenShieldScope)
                             .padding(horizontal = 10.dp, vertical = 4.dp),
                     ) {
@@ -786,8 +844,9 @@ private fun ShieldSummaryCard(
                             Row(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .clip(RoundedCornerShape(13.dp))
+                                    .clip(chipShape)
                                     .background(chipBg)
+                                    .border(0.75.dp, chipBorderColor, chipShape)
                                     .padding(horizontal = 12.dp, vertical = 11.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -822,12 +881,13 @@ private fun RuntimeOverviewCard(
     modifier: Modifier = Modifier,
 ) {
     val isDark = isInDarkTheme()
-    val cardColor = when {
-        isDynamicColor -> colorScheme.surfaceContainer
-        isDark -> Color(0xFF1C1C1E)
-        else -> Color(0xFFFFFFFF)
-    }
-    val tileBg = if (isDark) Color(0xFF2C2C2E) else Color(0xFFEFEFF4)
+    val uiSkin = LocalKacUiSkin.current
+    val hasCustomBg = LocalBackgroundImagePath.current.isNotEmpty() || uiSkin.isAcg
+    val cardColor = colorScheme.surfaceContainer
+    val tileBg = colorScheme.secondaryContainer.copy(alpha = if (hasCustomBg) 0.76f else 0.92f)
+    val tileShape = kacSkinShape(14.dp)
+    val tileBorder = if (uiSkin.isAcg) uiSkin.accentColor.copy(alpha = 0.30f) else colorScheme.outline.copy(alpha = 0.14f)
+    val numberColor = if (uiSkin.isAcg) uiSkin.accentColor else colorScheme.onSurface
 
     val selinuxDisplay = when (state.systemInfo.selinuxStatus) {
         "Enforcing" -> stringResource(R.string.selinux_status_enforcing)
@@ -845,7 +905,7 @@ private fun RuntimeOverviewCard(
 
     Card(
         modifier = modifier,
-        cornerRadius = 22.dp,
+        cornerRadius = kacSkinCornerRadius(22.dp),
         colors = CardDefaults.defaultColors(color = cardColor, contentColor = colorScheme.onSurface),
     ) {
         Column(
@@ -870,8 +930,9 @@ private fun RuntimeOverviewCard(
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(tileShape)
                         .background(tileBg)
+                        .border(0.75.dp, tileBorder, tileShape)
                         .clickable(onClick = actions.onNavigateSuperuser)
                         .padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -881,7 +942,7 @@ private fun RuntimeOverviewCard(
                         fontSize = 22.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = (-0.5).sp,
-                        color = colorScheme.onSurface,
+                        color = numberColor,
                     )
                     Text(
                         text = stringResource(R.string.kac_metric_granted),
@@ -893,8 +954,9 @@ private fun RuntimeOverviewCard(
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(tileShape)
                         .background(tileBg)
+                        .border(0.75.dp, tileBorder, tileShape)
                         .clickable(onClick = actions.onNavigateModules)
                         .padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -904,7 +966,7 @@ private fun RuntimeOverviewCard(
                         fontSize = 22.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = (-0.5).sp,
-                        color = colorScheme.onSurface,
+                        color = numberColor,
                     )
                     Text(
                         text = stringResource(R.string.kac_metric_modules),
@@ -972,11 +1034,7 @@ private fun DeviceKernelCard(
     modifier: Modifier = Modifier,
 ) {
     val isDark = isInDarkTheme()
-    val cardColor = when {
-        isDynamicColor -> colorScheme.surfaceContainer
-        isDark -> Color(0xFF1C1C1E)
-        else -> Color(0xFFFFFFFF)
-    }
+    val cardColor = colorScheme.surfaceContainer
     val clipboard = LocalClipboardManager.current
     var copied by remember { mutableStateOf(false) }
     LaunchedEffect(copied) {
@@ -988,7 +1046,7 @@ private fun DeviceKernelCard(
 
     Card(
         modifier = modifier,
-        cornerRadius = 22.dp,
+        cornerRadius = kacSkinCornerRadius(22.dp),
         colors = CardDefaults.defaultColors(color = cardColor, contentColor = colorScheme.onSurface),
     ) {
         Column(
@@ -1354,7 +1412,7 @@ private fun MigrationPromptCardMiuix(
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.defaultColors(color = bg),
-        cornerRadius = 22.dp,
+        cornerRadius = kacSkinCornerRadius(22.dp),
         pressFeedbackType = PressFeedbackType.Sink,
         onClick = onClick,
     ) {
@@ -1662,17 +1720,14 @@ private fun SupportCardMiuix(
     modifier: Modifier = Modifier,
 ) {
     val isDark = isInDarkTheme()
-    val cardColor = when {
-        isDynamicColor -> colorScheme.surfaceContainer
-        isDark -> Color(0xFF1C1C1E)
-        else -> Color(0xFFFFFFFF)
-    }
-    val amber = if (isDark) KacAmberDark else KacAmberLight
-    val pillBg = if (isDark) Color(0xFF2C2C2E) else Color(0xFFEFEFF4)
+    val uiSkin = LocalKacUiSkin.current
+    val cardColor = colorScheme.surfaceContainer
+    val amber = if (uiSkin.isAcg) uiSkin.secondaryAccent else if (isDark) KacAmberDark else KacAmberLight
+    val pillBg = colorScheme.secondaryContainer.copy(alpha = 0.85f)
 
     Card(
         modifier = modifier,
-        cornerRadius = 22.dp,
+        cornerRadius = kacSkinCornerRadius(22.dp),
         colors = CardDefaults.defaultColors(color = cardColor, contentColor = colorScheme.onSurface),
         onClick = onOpenGitHub,
         pressFeedbackType = PressFeedbackType.Sink,
@@ -1742,17 +1797,19 @@ private fun TelegramChannelCardMiuix(
     modifier: Modifier = Modifier,
 ) {
     val isDark = isInDarkTheme()
-    val cardColor = when {
-        isDynamicColor -> colorScheme.surfaceContainer
-        isDark -> Color(0xFF1C1C1E)
-        else -> Color(0xFFFFFFFF)
+    val uiSkin = LocalKacUiSkin.current
+    val cardColor = colorScheme.surfaceContainer
+    val emerald = when {
+        uiSkin.isAcg -> uiSkin.accentColor
+        isDynamicColor -> colorScheme.primary
+        isDark -> KacEmeraldDark
+        else -> KacEmeraldLight
     }
-    val emerald = if (isDark) KacEmeraldDark else KacEmeraldLight
-    val pillBg = if (isDark) Color(0xFF2C2C2E) else Color(0xFFEFEFF4)
+    val pillBg = colorScheme.secondaryContainer.copy(alpha = 0.85f)
 
     Card(
         modifier = modifier,
-        cornerRadius = 22.dp,
+        cornerRadius = kacSkinCornerRadius(22.dp),
         colors = CardDefaults.defaultColors(color = cardColor, contentColor = colorScheme.onSurface),
         onClick = onOpenTelegram,
         pressFeedbackType = PressFeedbackType.Sink,
@@ -1833,5 +1890,28 @@ private fun TelegramChannelCardMiuix(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun HomeAnimeBannerCardMiuix(
+    path: String,
+    updatedAt: Long,
+    height: Dp,
+) {
+    val bitmap = rememberKacWallpaperBitmap(path, updatedAt) ?: return
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(height)
+            .kacSkinCard(22.dp),
+        cornerRadius = kacSkinCornerRadius(22.dp),
+    ) {
+        Image(
+            bitmap = bitmap,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+        )
     }
 }

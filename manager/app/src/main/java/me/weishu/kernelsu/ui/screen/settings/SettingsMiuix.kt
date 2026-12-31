@@ -27,9 +27,13 @@ import me.weishu.kernelsu.ui.component.dialog.rememberLoadingDialog
 import me.weishu.kernelsu.ui.component.miuix.SendLogDialog
 import me.weishu.kernelsu.ui.component.uninstalldialog.UninstallDialog
 import me.weishu.kernelsu.ui.theme.LocalEnableBlur
+import me.weishu.kernelsu.ui.theme.kacSkinCard
+import me.weishu.kernelsu.ui.theme.kacSkinCornerRadius
+import me.weishu.kernelsu.ui.util.UpdateMirrorMode
 import me.weishu.kernelsu.ui.util.LocalPageBackdrop
 import me.weishu.kernelsu.ui.util.overScrollTopAppBar
 import me.weishu.kernelsu.ui.util.rememberBlurBackdrop
+import me.weishu.kernelsu.ui.util.rememberEffectiveBackdrop
 import me.weishu.kernelsu.ui.util.shouldShowSplitPane
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
@@ -54,6 +58,7 @@ fun SettingPagerMiuix(
     val scrollBehavior = MiuixScrollBehavior()
     val enableBlur = LocalEnableBlur.current
     val backdrop = rememberBlurBackdrop(enableBlur)
+    val effectiveBackdrop = rememberEffectiveBackdrop(backdrop)
     val loadingDialog = rememberLoadingDialog()
     val showUninstallDialog = rememberSaveable { mutableStateOf(false) }
     val showSendLogDialog = rememberSaveable { mutableStateOf(false) }
@@ -66,7 +71,7 @@ fun SettingPagerMiuix(
                 centerObstructionStart = LocalRailCenterObstructionStart.current(),
                 contentModifier = Modifier.miuixPageTopBarInsets(),
                 defaultWindowInsetsPadding = false,
-                backdrop = backdrop,
+                backdrop = effectiveBackdrop,
                 progressiveBlur = true,
                 title = stringResource(R.string.settings),
                 scrollBehavior = scrollBehavior
@@ -91,7 +96,9 @@ fun SettingPagerMiuix(
                     Card(
                         modifier = Modifier
                             .padding(top = 12.dp)
-                            .fillMaxWidth(),
+                            .fillMaxWidth()
+                            .kacSkinCard(16.dp),
+                        cornerRadius = kacSkinCornerRadius(16.dp),
                     ) {
                         SwitchPreference(
                             title = stringResource(id = R.string.settings_check_update),
@@ -107,12 +114,31 @@ fun SettingPagerMiuix(
                                 onCheckedChange = actions.onSetCheckModuleUpdate
                             )
                         }
+                        val mirrorModes = UpdateMirrorMode.entries
+                        val mirrorLabels = listOf(
+                            stringResource(R.string.kac_mirror_auto),
+                            stringResource(R.string.kac_mirror_direct),
+                            "gh-proxy",
+                            "ghfast",
+                        )
+                        val selectedMirrorIdx = mirrorModes.indexOfFirst { it.id == uiState.updateMirrorMode }.coerceAtLeast(0)
+                        GlassDropdownPreference(
+                            backdrop = LocalPageBackdrop.current,
+                            title = stringResource(R.string.kac_update_mirror_title),
+                            items = mirrorLabels,
+                            selectedIndex = selectedMirrorIdx,
+                            onSelectedIndexChange = { idx ->
+                                actions.onSetUpdateMirrorMode(mirrorModes.getOrElse(idx) { UpdateMirrorMode.AUTO }.id)
+                            },
+                        )
                     }
 
                     Card(
                         modifier = Modifier
                             .padding(top = 12.dp)
-                            .fillMaxWidth(),
+                            .fillMaxWidth()
+                            .kacSkinCard(16.dp),
+                        cornerRadius = kacSkinCornerRadius(16.dp),
                     ) {
                         GlassDropdownPreference(
                             backdrop = LocalPageBackdrop.current,
@@ -127,13 +153,23 @@ fun SettingPagerMiuix(
                             summary = stringResource(id = R.string.settings_theme_summary),
                             onClick = actions.onOpenTheme
                         )
+                        ArrowPreference(
+                            title = stringResource(id = R.string.kac_backup_export),
+                            onClick = actions.onExportBackup
+                        )
+                        ArrowPreference(
+                            title = stringResource(id = R.string.kac_backup_import),
+                            onClick = actions.onImportBackup
+                        )
                     }
 
                     KsuIsValid {
                         Card(
                             modifier = Modifier
                                 .padding(top = 12.dp)
-                                .fillMaxWidth(),
+                                .fillMaxWidth()
+                                .kacSkinCard(16.dp),
+                            cornerRadius = kacSkinCornerRadius(16.dp),
                         ) {
                             val profileTemplate = stringResource(id = R.string.settings_profile_template)
                             ArrowPreference(
@@ -148,7 +184,9 @@ fun SettingPagerMiuix(
                         Card(
                             modifier = Modifier
                                 .padding(top = 12.dp)
-                                .fillMaxWidth(),
+                                .fillMaxWidth()
+                                .kacSkinCard(16.dp),
+                            cornerRadius = kacSkinCornerRadius(16.dp),
                         ) {
                             val suCompatModeItems = listOf(
                                 stringResource(id = R.string.settings_mode_enable_by_default),
@@ -265,7 +303,9 @@ fun SettingPagerMiuix(
                         Card(
                             modifier = Modifier
                                 .padding(top = 12.dp)
-                                .fillMaxWidth(),
+                                .fillMaxWidth()
+                                .kacSkinCard(16.dp),
+                            cornerRadius = kacSkinCornerRadius(16.dp),
                         ) {
                             SwitchPreference(
                                 title = stringResource(id = R.string.settings_umount_modules_default),
@@ -294,7 +334,9 @@ fun SettingPagerMiuix(
                         Card(
                             modifier = Modifier
                                 .padding(top = 12.dp)
-                                .fillMaxWidth(),
+                                .fillMaxWidth()
+                                .kacSkinCard(16.dp),
+                            cornerRadius = kacSkinCornerRadius(16.dp),
                         ) {
                             val uninstall = stringResource(id = R.string.settings_uninstall)
                             ArrowPreference(
@@ -312,7 +354,9 @@ fun SettingPagerMiuix(
                     Card(
                         modifier = Modifier
                             .padding(vertical = 12.dp)
-                            .fillMaxWidth(),
+                            .fillMaxWidth()
+                            .kacSkinCard(16.dp),
+                        cornerRadius = kacSkinCornerRadius(16.dp),
                     ) {
                         ArrowPreference(
                             title = stringResource(id = R.string.send_log),

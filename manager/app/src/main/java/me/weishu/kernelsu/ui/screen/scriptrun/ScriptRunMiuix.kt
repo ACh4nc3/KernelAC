@@ -63,10 +63,13 @@ import me.weishu.kernelsu.ui.component.miuix.GlassMenuLayer
 import me.weishu.kernelsu.ui.component.miuix.GlassMenuState
 import me.weishu.kernelsu.ui.component.miuix.rememberGlassMenuState
 import me.weishu.kernelsu.ui.theme.LocalEnableBlur
+import me.weishu.kernelsu.ui.theme.kacSkinCard
+import me.weishu.kernelsu.ui.theme.kacSkinCornerRadius
 import me.weishu.kernelsu.ui.util.LocalPageBackdrop
 import me.weishu.kernelsu.ui.util.ShellHighlightColors
 import me.weishu.kernelsu.ui.util.overScrollTopAppBar
 import me.weishu.kernelsu.ui.util.rememberBlurBackdrop
+import me.weishu.kernelsu.ui.util.rememberEffectiveBackdrop
 import me.weishu.kernelsu.ui.util.rememberShellHighlight
 import me.weishu.kernelsu.ui.util.shouldShowSplitPane
 import top.yukonga.miuix.kmp.basic.BasicComponent
@@ -105,6 +108,7 @@ internal fun ScriptRunScreenMiuix(
     val enableBlur = LocalEnableBlur.current
     val scrollBehavior = MiuixScrollBehavior()
     val backdrop = rememberBlurBackdrop(enableBlur)
+    val effectiveBackdrop = rememberEffectiveBackdrop(backdrop)
     val pageBackdrop = LocalPageBackdrop.current
     val menu = rememberGlassMenuState()
     val choiceMenu = remember(menu) { ScriptChoiceMenu(menu) }
@@ -114,7 +118,7 @@ internal fun ScriptRunScreenMiuix(
             TopBar(
                 onBack = actions.onBack,
                 scrollBehavior = scrollBehavior,
-                backdrop = backdrop,
+                backdrop = effectiveBackdrop,
             )
         },
         contentWindowInsets = WindowInsets.systemBars.add(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal)
@@ -149,7 +153,12 @@ internal fun ScriptRunScreenMiuix(
             ) {
                 item {
                     if (prepared == null) {
-                        Card(modifier = Modifier.fillMaxWidth()) {
+                        Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .kacSkinCard(16.dp),
+        cornerRadius = kacSkinCornerRadius(16.dp),
+    ) {
                             BasicComponent(
                                 title = stringResource(R.string.script_error_title),
                                 summary = state.error,
@@ -200,7 +209,12 @@ internal fun ScriptRunScreenMiuix(
 private fun ScriptInfoMiuix(state: ScriptRunUiState, prepared: PreparedScript, actions: ScriptRunActions) {
     val context = LocalContext.current
     val manifest = prepared.manifest
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .kacSkinCard(16.dp),
+        cornerRadius = kacSkinCornerRadius(16.dp),
+    ) {
         BasicComponent(
             title = manifest.name,
             summary = buildString {
@@ -226,6 +240,8 @@ private fun InstallAnywayCardMiuix(actions: ScriptRunActions) {
         modifier = Modifier
             .padding(top = 12.dp)
             .fillMaxWidth()
+            .kacSkinCard(16.dp),
+        cornerRadius = kacSkinCornerRadius(16.dp),
     ) {
         BasicComponent(summary = stringResource(R.string.script_local_notice))
         TextButton(
@@ -248,7 +264,12 @@ private fun ParamsFormMiuix(
     val params = prepared.params.params
     if (params.isEmpty()) return
     SmallTitle(text = stringResource(R.string.script_params), modifier = Modifier.padding(top = 6.dp))
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .kacSkinCard(16.dp),
+        cornerRadius = kacSkinCornerRadius(16.dp),
+    ) {
         params.forEach { param ->
             val value = state.values[param.key] ?: param.defaultValue
             val error = state.errors[param.key]
@@ -394,6 +415,8 @@ private fun SourceSectionMiuix(prepared: PreparedScript) {
         modifier = Modifier
             .padding(top = 12.dp)
             .fillMaxWidth()
+            .kacSkinCard(16.dp),
+        cornerRadius = kacSkinCornerRadius(16.dp),
     ) {
         BasicComponent(
             title = stringResource(R.string.script_source),
@@ -432,7 +455,7 @@ private fun SourceSectionMiuix(prepared: PreparedScript) {
 private fun TopBar(
     onBack: () -> Unit,
     scrollBehavior: ScrollBehavior,
-    backdrop: LayerBackdrop?,
+    backdrop: Backdrop?,
 ) {
     GlassTopAppBar(
         backdrop = backdrop,

@@ -31,5 +31,5 @@ fun getVersionCode(): Int {
 }
 
 fun getVersionName(): String {
-    return "v1.0.2"
+    return "v2.0.0"
 }

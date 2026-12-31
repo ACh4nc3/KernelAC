@@ -42,22 +42,78 @@ fun MiuixKernelSUTheme(
             val colors = MiuixTheme.colorScheme
             val pureBlack = appSettings.miuixPureBlack && darkTheme
             val hasCustomBg = LocalBackgroundImagePath.current.isNotEmpty()
+            val uiSkin = LocalKacUiSkin.current
             val cardAlpha = LocalCardBackgroundAlpha.current
-            val resolvedColors = remember(colors, pureBlack, hasCustomBg, cardAlpha) {
-                val base = if (pureBlack) colors.withPureBlackBackground() else colors
-                if (hasCustomBg) {
-                    base.copy(
+            val resolvedColors = remember(colors, pureBlack, hasCustomBg, uiSkin, cardAlpha, darkTheme) {
+                val base = if (pureBlack && !uiSkin.isAcg) colors.withPureBlackBackground() else colors
+                // High-contrast typography tokens guaranteed legible over ANY random illustration
+                val crispOnSurface = if (darkTheme) Color(0xFFF3F6FC) else Color(0xFF14171F)
+                val crispSummary = if (darkTheme) Color(0xFFB4C0D6) else Color(0xFF424A59)
+                when {
+                    uiSkin == KacUiSkin.SAKURA_GLASS -> {
+                        val cardFill = if (darkTheme) Color(0xFF21131E) else Color(0xFFFFF8FB)
+                        val secFill = if (darkTheme) Color(0xFF331B2D) else Color(0xFFFFE9F2)
+                        val effAlpha = cardAlpha.coerceIn(0.68f, 0.92f)
+                        base.copy(
+                            background = Color.Transparent,
+                            surface = Color.Transparent,
+                            onBackground = crispOnSurface,
+                            onSurface = crispOnSurface,
+                            onSurfaceVariantSummary = crispSummary,
+                            surfaceContainer = cardFill.copy(alpha = effAlpha),
+                            secondaryContainer = secFill.copy(alpha = (effAlpha + 0.06f).coerceAtMost(0.95f)),
+                            surfaceContainerHigh = cardFill.copy(alpha = (effAlpha + 0.12f).coerceIn(0.88f, 0.98f)),
+                        )
+                    }
+                    uiSkin == KacUiSkin.STARRAIL_HUD -> {
+                        val cardFill = Color(0xFF0E172B)
+                        val secFill = Color(0xFF172442)
+                        val effAlpha = cardAlpha.coerceIn(0.72f, 0.92f)
+                        base.copy(
+                            background = Color.Transparent,
+                            surface = Color.Transparent,
+                            onBackground = Color(0xFFF3F6FC),
+                            onSurface = Color(0xFFF3F6FC),
+                            onSurfaceVariantSummary = Color(0xFFB4C0D6),
+                            surfaceContainer = cardFill.copy(alpha = effAlpha),
+                            secondaryContainer = secFill.copy(alpha = (effAlpha + 0.06f).coerceAtMost(0.95f)),
+                            surfaceContainerHigh = cardFill.copy(alpha = (effAlpha + 0.12f).coerceIn(0.90f, 0.98f)),
+                        )
+                    }
+                    uiSkin == KacUiSkin.NEON_MIKU -> {
+                        val cardFill = if (darkTheme) Color(0xFF0B171D) else Color(0xFFF2FCFB)
+                        val secFill = if (darkTheme) Color(0xFF132932) else Color(0xFFDEF7F4)
+                        val effAlpha = cardAlpha.coerceIn(0.70f, 0.92f)
+                        base.copy(
+                            background = Color.Transparent,
+                            surface = Color.Transparent,
+                            onBackground = crispOnSurface,
+                            onSurface = crispOnSurface,
+                            onSurfaceVariantSummary = crispSummary,
+                            surfaceContainer = cardFill.copy(alpha = effAlpha),
+                            secondaryContainer = secFill.copy(alpha = (effAlpha + 0.06f).coerceAtMost(0.95f)),
+                            surfaceContainerHigh = cardFill.copy(alpha = (effAlpha + 0.12f).coerceIn(0.88f, 0.98f)),
+                        )
+                    }
+                    hasCustomBg -> base.copy(
                         background = Color.Transparent,
                         surface = Color.Transparent,
-                        surfaceContainer = base.surfaceContainer.copy(alpha = cardAlpha),
-                        secondaryContainer = base.secondaryContainer.copy(alpha = (cardAlpha + 0.10f).coerceAtMost(0.95f)),
-                        surfaceContainerHigh = base.surfaceContainerHigh.copy(alpha = (cardAlpha + 0.16f).coerceIn(0.88f, 1f)),
+                        onBackground = crispOnSurface,
+                        onSurface = crispOnSurface,
+                        onSurfaceVariantSummary = crispSummary,
+                        surfaceContainer = base.surfaceContainer.copy(alpha = cardAlpha.coerceIn(0.68f, 0.96f)),
+                        secondaryContainer = base.secondaryContainer.copy(alpha = (cardAlpha + 0.10f).coerceAtMost(0.96f)),
+                        surfaceContainerHigh = base.surfaceContainerHigh.copy(alpha = (cardAlpha + 0.16f).coerceIn(0.90f, 1f)),
                     )
-                } else {
-                    base
+                    else -> base
                 }
             }
-            MiuixTheme(colors = resolvedColors) {
+            val customFont = LocalCustomFontFamily.current
+            val baseTextStyles = MiuixTheme.textStyles
+            val resolvedTextStyles = remember(baseTextStyles, customFont) {
+                baseTextStyles.withFontFamily(customFont)
+            }
+            MiuixTheme(colors = resolvedColors, textStyles = resolvedTextStyles) {
                 MonetColorsProvider.UpdateCss()
                 content()
             }

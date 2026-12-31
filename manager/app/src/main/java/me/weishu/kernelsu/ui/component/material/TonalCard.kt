@@ -14,6 +14,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.dp
+import me.weishu.kernelsu.ui.theme.LocalKacUiSkin
+import me.weishu.kernelsu.ui.theme.kacSkinCard
+import me.weishu.kernelsu.ui.theme.kacSkinShape
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -28,14 +32,17 @@ fun TonalCard(
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     content: @Composable () -> Unit,
 ) {
+    val skin = LocalKacUiSkin.current
+    val effectiveShape = if (skin.isAcg) kacSkinShape(16.dp) else shape
+    val skinnedModifier = modifier.kacSkinCard(16.dp)
     val colors = CardDefaults.cardColors(
         containerColor = containerColor,
         contentColor = contentColor,
     )
     when {
         onLongClick != null -> Card(
-            modifier = modifier
-                .clip(shape)
+            modifier = skinnedModifier
+                .clip(effectiveShape)
                 .combinedClickable(
                     enabled = enabled,
                     onClick = onClick ?: {},
@@ -44,22 +51,22 @@ fun TonalCard(
                     indication = LocalIndication.current,
                 ),
             colors = colors,
-            shape = shape,
+            shape = effectiveShape,
         ) { content() }
 
         onClick != null -> Card(
             onClick = onClick,
-            modifier = modifier,
+            modifier = skinnedModifier,
             enabled = enabled,
             colors = colors,
-            shape = shape,
+            shape = effectiveShape,
             interactionSource = interactionSource,
         ) { content() }
 
         else -> Card(
-            modifier = modifier,
+            modifier = skinnedModifier,
             colors = colors,
-            shape = shape,
+            shape = effectiveShape,
         ) { content() }
     }
 }

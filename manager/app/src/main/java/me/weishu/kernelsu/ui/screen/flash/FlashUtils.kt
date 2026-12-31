@@ -30,6 +30,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.parcelize.Parcelize
 import me.weishu.kernelsu.R
 import me.weishu.kernelsu.ui.util.FlashResult
+import me.weishu.kernelsu.ui.util.KacWatermark
 import me.weishu.kernelsu.ui.util.LkmSelection
 import me.weishu.kernelsu.ui.util.downloadBoot
 import me.weishu.kernelsu.ui.util.flashModule
@@ -169,20 +170,33 @@ fun FlashEffect(
         if (!enabled || text.isNotEmpty()) {
             return@LaunchedEffect
         }
-        var currentText = text
+        val header = KacWatermark.flashHeaderLines().joinToString("\n") + "\n"
+        var currentText = header
+        logContent.append(header)
         val mainHandler = Handler(Looper.getMainLooper())
+        mainHandler.post {
+            onTextUpdate(currentText)
+        }
+        var skippingLegacyBannerBlank = false
         withContext(Dispatchers.IO) {
-            flashIt(flashIt, onStdout = {
-                val tempText = "$it\n"
-                if (tempText.startsWith("[H[J")) { // clear command
-                    currentText = tempText.substring(6)
+            flashIt(flashIt, onStdout = { line ->
+                if (KacWatermark.isLegacyBannerLine(line)) {
+                    skippingLegacyBannerBlank = true
+                } else if (skippingLegacyBannerBlank && line.isBlank()) {
+                    skippingLegacyBannerBlank = false
                 } else {
-                    currentText += tempText
+                    skippingLegacyBannerBlank = false
+                    val tempText = "$line\n"
+                    if (tempText.startsWith("\u001B[H\u001B[J")) { // clear command
+                        currentText = header + tempText.substring(6)
+                    } else {
+                        currentText += tempText
+                    }
+                    mainHandler.post {
+                        onTextUpdate(currentText)
+                    }
+                    logContent.append(line).append("\n")
                 }
-                mainHandler.post {
-                    onTextUpdate(currentText)
-                }
-                logContent.append(it).append("\n")
             }, onStderr = {
                 logContent.append(it).append("\n")
             }).apply {
@@ -218,7 +232,7 @@ fun saveLog(
             val date = format.format(Date())
             val file = File(
                 Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-                "KernelSU_install_log_${date}.log"
+                "KernelAC_install_log_${date}.log"
             )
             file.writeText(logContent.toString())
             showMessage("Log saved to ${file.absolutePath}")

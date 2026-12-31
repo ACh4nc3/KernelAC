@@ -12,6 +12,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -64,6 +65,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -85,7 +87,13 @@ import me.weishu.kernelsu.ui.component.material.ExpressiveScaffold
 import me.weishu.kernelsu.ui.component.material.TonalCard
 import me.weishu.kernelsu.ui.component.material.expressiveTopAppBarColors
 import me.weishu.kernelsu.ui.component.rebootlistpopup.RebootListPopup
+import me.weishu.kernelsu.ui.theme.KacUiSkin
+import me.weishu.kernelsu.ui.theme.LocalBackgroundImagePath
+import me.weishu.kernelsu.ui.theme.LocalKacUiSkin
 import me.weishu.kernelsu.ui.theme.isInDarkTheme
+import me.weishu.kernelsu.ui.theme.kacSkinCard
+import me.weishu.kernelsu.ui.theme.kacSkinShape
+import me.weishu.kernelsu.ui.theme.rememberKacWallpaperBitmap
 import me.weishu.kernelsu.ui.util.KacEnvReport
 import me.weishu.kernelsu.ui.util.KacMigrationInfo
 import me.weishu.kernelsu.ui.util.KacMigrationPhase
@@ -143,6 +151,14 @@ fun HomePagerMaterial(
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
+                    if (state.homeBannerPath.isNotEmpty()) {
+                        HomeAnimeBannerCardMaterial(
+                            path = state.homeBannerPath,
+                            updatedAt = state.homeBannerUpdatedAt,
+                            height = if (isLandscapeTablet) 210.dp else 176.dp,
+                        )
+                    }
+
                     if (state.migrationInfo.eligible) {
                         MigrationPromptCardMaterial(
                             info = state.migrationInfo,
@@ -181,73 +197,79 @@ fun HomePagerMaterial(
                     if (state.showRootWarning) {
                         WarningCard(stringResource(id = R.string.grant_root_failed))
                     }
-                    if (state.envReport.hasRoot && state.envReport.suiteMissingCoreCount > 0 && !state.suitePromptDismissed) {
-                        WarningCard(
-                            message = stringResource(R.string.kac_home_suite_init_prompt, state.envReport.suiteMissingCoreCount),
-                            level = WarningLevel.Notice,
-                            onClick = actions.onOpenShieldScope,
-                            action = {
-                                Box(
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(Color.Black.copy(alpha = 0.12f))
-                                        .clickable(onClick = actions.onDismissSuitePrompt)
-                                        .padding(5.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Close,
-                                        contentDescription = stringResource(R.string.kac_dismiss_banner),
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                }
-                            },
-                        )
-                    }
 
                     if (isLandscapeTablet) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(IntrinsicSize.Max),
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        ) {
-                            HeroAnchorMaterial(
-                                state = state,
-                                actions = actions,
+                        if (state.isKacEnvGuardEnabled) {
+                            Row(
                                 modifier = Modifier
-                                    .weight(5f)
-                                    .fillMaxHeight(),
-                            )
-                            ShieldSummaryMaterial(
-                                envReport = state.envReport,
-                                columns = 3,
-                                onOpenDetail = { showShieldDetail = true },
-                                onOpenShieldScope = actions.onOpenShieldScope,
+                                    .fillMaxWidth()
+                                    .height(IntrinsicSize.Max),
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            ) {
+                                HeroAnchorMaterial(
+                                    state = state,
+                                    actions = actions,
+                                    modifier = Modifier
+                                        .weight(5f)
+                                        .fillMaxHeight(),
+                                )
+                                ShieldSummaryMaterial(
+                                    envReport = state.envReport,
+                                    columns = 3,
+                                    onOpenDetail = { showShieldDetail = true },
+                                    onOpenShieldScope = actions.onOpenShieldScope,
+                                    modifier = Modifier
+                                        .weight(7f)
+                                        .fillMaxHeight(),
+                                )
+                            }
+                            Row(
                                 modifier = Modifier
-                                    .weight(7f)
-                                    .fillMaxHeight(),
-                            )
-                        }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(IntrinsicSize.Max),
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        ) {
-                            RuntimeOverviewMaterial(
-                                state = state,
-                                actions = actions,
+                                    .fillMaxWidth()
+                                    .height(IntrinsicSize.Max),
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            ) {
+                                RuntimeOverviewMaterial(
+                                    state = state,
+                                    actions = actions,
+                                    modifier = Modifier
+                                        .weight(5f)
+                                        .fillMaxHeight(),
+                                )
+                                DeviceKernelMaterial(
+                                    systemInfo = state.systemInfo,
+                                    twoColumns = true,
+                                    modifier = Modifier
+                                        .weight(7f)
+                                        .fillMaxHeight(),
+                                )
+                            }
+                        } else {
+                            Row(
                                 modifier = Modifier
-                                    .weight(5f)
-                                    .fillMaxHeight(),
-                            )
+                                    .fillMaxWidth()
+                                    .height(IntrinsicSize.Max),
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            ) {
+                                HeroAnchorMaterial(
+                                    state = state,
+                                    actions = actions,
+                                    modifier = Modifier
+                                        .weight(5f)
+                                        .fillMaxHeight(),
+                                )
+                                RuntimeOverviewMaterial(
+                                    state = state,
+                                    actions = actions,
+                                    modifier = Modifier
+                                        .weight(7f)
+                                        .fillMaxHeight(),
+                                )
+                            }
                             DeviceKernelMaterial(
                                 systemInfo = state.systemInfo,
                                 twoColumns = true,
-                                modifier = Modifier
-                                    .weight(7f)
-                                    .fillMaxHeight(),
+                                modifier = Modifier.fillMaxWidth(),
                             )
                         }
                         Row(
@@ -276,13 +298,15 @@ fun HomePagerMaterial(
                             actions = actions,
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        ShieldSummaryMaterial(
-                            envReport = state.envReport,
-                            columns = if (isPortraitTablet) 3 else 2,
-                            onOpenDetail = { showShieldDetail = true },
-                            onOpenShieldScope = actions.onOpenShieldScope,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+                        if (state.isKacEnvGuardEnabled) {
+                            ShieldSummaryMaterial(
+                                envReport = state.envReport,
+                                columns = if (isPortraitTablet) 3 else 2,
+                                onOpenDetail = { showShieldDetail = true },
+                                onOpenShieldScope = actions.onOpenShieldScope,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
                         RuntimeOverviewMaterial(
                             state = state,
                             actions = actions,
@@ -392,14 +416,21 @@ private fun HeroAnchorMaterial(
     modifier: Modifier = Modifier,
 ) {
     val isDark = isInDarkTheme()
+    val uiSkin = LocalKacUiSkin.current
     val isWorking = state.ksuVersion != null
     val isGkiUninstalled = !isWorking && state.kernelVersion.isGKI()
     val accent = when {
+        uiSkin.isAcg && isWorking -> uiSkin.accentColor
         isWorking -> MatEmeraldDark
         isGkiUninstalled -> MatAmberDark
         else -> MatCrimsonDark
     }
-    val heroBg = if (isDark) Color(0xFF16181C) else Color(0xFF141418)
+    val heroBg = when (uiSkin) {
+        KacUiSkin.NATIVE -> if (isDark) Color(0xFF16181C) else Color(0xFF141418)
+        KacUiSkin.SAKURA_GLASS -> Color(0xFF281222).copy(alpha = 0.78f)
+        KacUiSkin.STARRAIL_HUD -> Color(0xFF0E1A36).copy(alpha = 0.80f)
+        KacUiSkin.NEON_MIKU -> Color(0xFF0A1D24).copy(alpha = 0.80f)
+    }
 
     val modePill = when {
         isWorking -> {
@@ -437,20 +468,30 @@ private fun HeroAnchorMaterial(
     }
 
     Surface(
-        modifier = modifier,
+        modifier = modifier.kacSkinCard(22.dp),
         color = heroBg,
         contentColor = Color(0xFFF5F5F7),
-        shape = RoundedCornerShape(22.dp),
+        shape = kacSkinShape(22.dp),
         onClick = { if (!state.isLateLoadMode) actions.onInstallClick() },
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
-                    Brush.radialGradient(
-                        colors = listOf(accent.copy(alpha = 0.16f), Color.Transparent),
-                        radius = 420f,
-                    )
+                    if (uiSkin.isAcg) {
+                        Brush.linearGradient(
+                            colors = listOf(
+                                uiSkin.accentColor.copy(alpha = 0.24f),
+                                Color.Transparent,
+                                uiSkin.secondaryAccent.copy(alpha = 0.16f),
+                            )
+                        )
+                    } else {
+                        Brush.radialGradient(
+                            colors = listOf(accent.copy(alpha = 0.16f), Color.Transparent),
+                            radius = 420f,
+                        )
+                    }
                 )
         ) {
             Column(
@@ -531,8 +572,8 @@ private fun HeroAnchorMaterial(
                 ) {
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(if (isWorking) MatEmeraldDark else Color(0xFFF5F5F7))
+                            .clip(kacSkinShape(999.dp))
+                            .background(if (isWorking) accent else Color(0xFFF5F5F7))
                             .clickable(
                                 enabled = state.shieldActionState != ShieldActionState.RUNNING,
                                 onClick = primaryButtonClick,
@@ -601,9 +642,16 @@ private fun ShieldSummaryMaterial(
     modifier: Modifier = Modifier,
 ) {
     val isDark = isInDarkTheme()
-    val emerald = if (isDark) MatEmeraldDark else MatEmeraldLight
+    val uiSkin = LocalKacUiSkin.current
+    val hasCustomBg = LocalBackgroundImagePath.current.isNotEmpty() || uiSkin.isAcg
+    val emerald = when {
+        uiSkin.isAcg -> uiSkin.accentColor
+        else -> MaterialTheme.colorScheme.primary
+    }
     val amber = if (isDark) MatAmberDark else MatAmberLight
-    val chipBg = MaterialTheme.colorScheme.surfaceContainerHighest
+    val chipBg = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = if (hasCustomBg) 0.76f else 0.92f)
+    val chipShape = kacSkinShape(13.dp)
+    val chipBorder = if (uiSkin.isAcg) uiSkin.accentColor.copy(alpha = 0.28f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
 
     val badgeText = when {
         !envReport.hasRoot -> stringResource(R.string.kac_shield_standby)
@@ -612,8 +660,8 @@ private fun ShieldSummaryMaterial(
     }
     val badgeBg = when {
         !envReport.hasRoot -> chipBg
-        envReport.allClear -> emerald.copy(alpha = if (isDark) 0.18f else 0.12f)
-        else -> amber.copy(alpha = if (isDark) 0.18f else 0.12f)
+        envReport.allClear -> emerald.copy(alpha = if (isDark) 0.20f else 0.14f)
+        else -> amber.copy(alpha = if (isDark) 0.20f else 0.14f)
     }
     val badgeFg = when {
         !envReport.hasRoot -> MaterialTheme.colorScheme.onSurfaceVariant
@@ -631,9 +679,9 @@ private fun ShieldSummaryMaterial(
     )
 
     Surface(
-        modifier = modifier,
+        modifier = modifier.kacSkinCard(22.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = RoundedCornerShape(22.dp),
+        shape = kacSkinShape(22.dp),
         onClick = onOpenDetail,
     ) {
         Column(
@@ -659,7 +707,7 @@ private fun ShieldSummaryMaterial(
                         )
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
+                                .clip(kacSkinShape(999.dp))
                                 .background(badgeBg)
                                 .padding(horizontal = 9.dp, vertical = 3.dp),
                         ) {
@@ -673,8 +721,8 @@ private fun ShieldSummaryMaterial(
                     }
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(emerald.copy(alpha = if (isDark) 0.16f else 0.11f))
+                            .clip(kacSkinShape(999.dp))
+                            .background(emerald.copy(alpha = if (isDark) 0.18f else 0.13f))
                             .clickable(onClick = onOpenShieldScope)
                             .padding(horizontal = 10.dp, vertical = 4.dp),
                     ) {
@@ -721,8 +769,9 @@ private fun ShieldSummaryMaterial(
                             Row(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .clip(RoundedCornerShape(13.dp))
+                                    .clip(chipShape)
                                     .background(chipBg)
+                                    .border(0.75.dp, chipBorder, chipShape)
                                     .padding(horizontal = 12.dp, vertical = 11.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -754,7 +803,12 @@ private fun RuntimeOverviewMaterial(
     actions: HomeActions,
     modifier: Modifier = Modifier,
 ) {
-    val tileBg = MaterialTheme.colorScheme.surfaceContainerHighest
+    val uiSkin = LocalKacUiSkin.current
+    val hasCustomBg = LocalBackgroundImagePath.current.isNotEmpty() || uiSkin.isAcg
+    val tileBg = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = if (hasCustomBg) 0.76f else 0.92f)
+    val tileShape = kacSkinShape(14.dp)
+    val tileBorder = if (uiSkin.isAcg) uiSkin.accentColor.copy(alpha = 0.30f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+    val numberColor = if (uiSkin.isAcg) uiSkin.accentColor else MaterialTheme.colorScheme.onSurface
     val selinuxDisplay = when (state.systemInfo.selinuxStatus) {
         "Enforcing" -> stringResource(R.string.selinux_status_enforcing)
         "Permissive" -> stringResource(R.string.selinux_status_permissive)
@@ -770,9 +824,9 @@ private fun RuntimeOverviewMaterial(
     }
 
     Surface(
-        modifier = modifier,
+        modifier = modifier.kacSkinCard(22.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = RoundedCornerShape(22.dp),
+        shape = kacSkinShape(22.dp),
     ) {
         Column(
             modifier = Modifier
@@ -795,8 +849,9 @@ private fun RuntimeOverviewMaterial(
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(tileShape)
                         .background(tileBg)
+                        .border(0.75.dp, tileBorder, tileShape)
                         .clickable(onClick = actions.onNavigateSuperuser)
                         .padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -806,6 +861,7 @@ private fun RuntimeOverviewMaterial(
                         fontSize = 22.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = (-0.5).sp,
+                        color = numberColor,
                     )
                     Text(
                         text = stringResource(R.string.kac_metric_granted),
@@ -817,8 +873,9 @@ private fun RuntimeOverviewMaterial(
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(tileShape)
                         .background(tileBg)
+                        .border(0.75.dp, tileBorder, tileShape)
                         .clickable(onClick = actions.onNavigateModules)
                         .padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -828,6 +885,7 @@ private fun RuntimeOverviewMaterial(
                         fontSize = 22.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = (-0.5).sp,
+                        color = numberColor,
                     )
                     Text(
                         text = stringResource(R.string.kac_metric_modules),
@@ -876,9 +934,9 @@ private fun DeviceKernelMaterial(
     }
 
     Surface(
-        modifier = modifier,
+        modifier = modifier.kacSkinCard(22.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = RoundedCornerShape(22.dp),
+        shape = kacSkinShape(22.dp),
     ) {
         Column(
             modifier = Modifier
@@ -1385,12 +1443,13 @@ private fun SupportCardMaterial(
     modifier: Modifier = Modifier,
 ) {
     val isDark = isInDarkTheme()
-    val amber = if (isDark) MatAmberDark else MatAmberLight
+    val uiSkin = LocalKacUiSkin.current
+    val amber = if (uiSkin.isAcg) uiSkin.secondaryAccent else if (isDark) MatAmberDark else MatAmberLight
 
     Surface(
-        modifier = modifier,
+        modifier = modifier.kacSkinCard(22.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = RoundedCornerShape(22.dp),
+        shape = kacSkinShape(22.dp),
         onClick = onOpenGitHub,
     ) {
         Row(
@@ -1456,12 +1515,13 @@ private fun TelegramChannelCardMaterial(
     modifier: Modifier = Modifier,
 ) {
     val isDark = isInDarkTheme()
-    val emerald = if (isDark) MatEmeraldDark else MatEmeraldLight
+    val uiSkin = LocalKacUiSkin.current
+    val emerald = if (uiSkin.isAcg) uiSkin.accentColor else MaterialTheme.colorScheme.primary
 
     Surface(
-        modifier = modifier,
+        modifier = modifier.kacSkinCard(22.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = RoundedCornerShape(22.dp),
+        shape = kacSkinShape(22.dp),
         onClick = onOpenTelegram,
     ) {
         Row(
@@ -1573,5 +1633,29 @@ private fun WarningCard(
         TonalCard(containerColor = containerColor, onClick = onClick, content = content)
     } else {
         TonalCard(containerColor = containerColor, content = content)
+    }
+}
+
+@Composable
+private fun HomeAnimeBannerCardMaterial(
+    path: String,
+    updatedAt: Long,
+    height: Dp,
+) {
+    val bitmap = rememberKacWallpaperBitmap(path, updatedAt) ?: return
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(height)
+            .kacSkinCard(22.dp),
+        shape = kacSkinShape(22.dp),
+        color = Color.Transparent,
+    ) {
+        Image(
+            bitmap = bitmap,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+        )
     }
 }

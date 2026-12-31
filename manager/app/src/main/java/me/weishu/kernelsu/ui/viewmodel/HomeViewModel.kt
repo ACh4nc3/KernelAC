@@ -49,12 +49,26 @@ class HomeViewModel(
     private val _uiState = MutableStateFlow(buildState(includeShellMetrics = false))
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
 
+    init {
+        viewModelScope.launch {
+            KacEnvGuard.envGuardEnabledFlow.collect { enabled ->
+                _uiState.update { it.copy(isKacEnvGuardEnabled = enabled) }
+            }
+        }
+    }
+
     private var updateCheckInProgress = false
     private var nextUpdateCheckAt = 0L
     private var lastRefreshAt = 0L
     private var refreshInProgress = false
 
     fun refresh(force: Boolean = false) {
+        _uiState.update {
+            it.copy(
+                homeBannerPath = settingsRepo.homeBannerPath,
+                homeBannerUpdatedAt = settingsRepo.homeBannerUpdatedAt,
+            )
+        }
         val now = SystemClock.elapsedRealtime()
         if (!force && (refreshInProgress || (lastRefreshAt > 0L && now - lastRefreshAt < REFRESH_THROTTLE_MILLIS))) {
             return
@@ -205,7 +219,12 @@ class HomeViewModel(
         val isRootAvailable = if (includeShellMetrics) rootAvailable() else false
         val managerVersion = getManagerVersion(ksuApp)
 
-        val envReport = if (includeShellMetrics) {
+        val isEnvGuardEnabled = if (includeShellMetrics && isRootAvailable) {
+            runCatching { KacEnvGuard.isEnabled() }.getOrDefault(true)
+        } else {
+            KacEnvGuard.envGuardEnabledFlow.value
+        }
+        val envReport = if (includeShellMetrics && isEnvGuardEnabled) {
             KacEnvGuard.audit(isRootAvailable)
         } else {
             KacEnvReport()
@@ -243,6 +262,7 @@ class HomeViewModel(
             kernelUAPIVersion = kernelUAPIVersion,
             managerUAPIVersion = managerUAPIVersion,
             isRootAvailable = isRootAvailable,
+            hasCheckedRoot = includeShellMetrics,
             isSafeMode = Natives.isSafeMode,
             isLateLoadMode = Natives.isLateLoadMode,
             checkUpdateEnabled = settingsRepo.checkUpdate,
@@ -260,10 +280,13 @@ class HomeViewModel(
                 }.getOrDefault(-1),
             ),
             envReport = envReport,
+            isKacEnvGuardEnabled = isEnvGuardEnabled,
             migrationInfo = migrationInfo,
             superuserCount = suCount,
             activeModuleCount = modCount,
             suitePromptDismissed = settingsRepo.dismissSuitePrompt,
+            homeBannerPath = settingsRepo.homeBannerPath,
+            homeBannerUpdatedAt = settingsRepo.homeBannerUpdatedAt,
         )
     }
 }

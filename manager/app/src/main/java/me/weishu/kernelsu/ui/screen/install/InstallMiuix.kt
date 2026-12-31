@@ -42,10 +42,13 @@ import androidx.compose.ui.unit.dp
 import me.weishu.kernelsu.R
 import me.weishu.kernelsu.ui.component.dialog.rememberConfirmDialog
 import me.weishu.kernelsu.ui.theme.LocalEnableBlur
+import me.weishu.kernelsu.ui.theme.kacSkinCard
+import me.weishu.kernelsu.ui.theme.kacSkinCornerRadius
 import me.weishu.kernelsu.ui.util.LkmSelection
 import me.weishu.kernelsu.ui.util.LocalPageBackdrop
 import me.weishu.kernelsu.ui.util.overScrollTopAppBar
 import me.weishu.kernelsu.ui.util.rememberBlurBackdrop
+import me.weishu.kernelsu.ui.util.rememberEffectiveBackdrop
 import me.weishu.kernelsu.ui.util.shouldShowSplitPane
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -58,7 +61,7 @@ import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.SnackbarHost
 import top.yukonga.miuix.kmp.basic.SnackbarHostState
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.blur.LayerBackdrop
+import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
 import top.yukonga.miuix.kmp.glass.GlassIconButton
@@ -89,13 +92,14 @@ internal fun InstallScreenMiuix(
     val enableBlur = LocalEnableBlur.current
     val scrollBehavior = MiuixScrollBehavior()
     val backdrop = rememberBlurBackdrop(enableBlur)
+    val effectiveBackdrop = rememberEffectiveBackdrop(backdrop)
 
     Scaffold(
         topBar = {
             TopBar(
                 onBack = actions.onBack,
                 scrollBehavior = scrollBehavior,
-                backdrop = backdrop,
+                backdrop = effectiveBackdrop,
             )
         },
         popupHost = { },
@@ -122,7 +126,10 @@ internal fun InstallScreenMiuix(
             ) {
                 item {
                     Card(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .kacSkinCard(16.dp),
+                        cornerRadius = kacSkinCornerRadius(16.dp),
                     ) {
                         SelectInstallMethod(
                             state = uiState,
@@ -150,7 +157,9 @@ internal fun InstallScreenMiuix(
                         Card(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(top = 12.dp),
+                                .padding(top = 12.dp)
+                                .kacSkinCard(16.dp),
+                            cornerRadius = kacSkinCornerRadius(16.dp),
                         ) {
                             GlassDropdownPreference(
                                 backdrop = LocalPageBackdrop.current,
@@ -181,7 +190,9 @@ internal fun InstallScreenMiuix(
                         Card(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(top = 12.dp),
+                                .padding(top = 12.dp)
+                                .kacSkinCard(16.dp),
+                            cornerRadius = kacSkinCornerRadius(16.dp),
                         ) {
                             CheckboxPreference(
                                 title = stringResource(id = R.string.install_force_backup),
@@ -194,7 +205,9 @@ internal fun InstallScreenMiuix(
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 12.dp),
+                            .padding(top = 12.dp)
+                            .kacSkinCard(16.dp),
+                        cornerRadius = kacSkinCornerRadius(16.dp),
                     ) {
                         BasicComponent(
                             title = stringResource(id = R.string.install_upload_lkm_file),
@@ -240,7 +253,9 @@ internal fun InstallScreenMiuix(
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 12.dp),
+                            .padding(top = 12.dp)
+                            .kacSkinCard(16.dp),
+                        cornerRadius = kacSkinCornerRadius(16.dp),
                     ) {
                         BasicComponent(
                             title = stringResource(id = R.string.advanced_options),
@@ -350,7 +365,7 @@ private fun SelectInstallMethod(
 private fun TopBar(
     onBack: () -> Unit = {},
     scrollBehavior: ScrollBehavior,
-    backdrop: LayerBackdrop?,
+    backdrop: Backdrop?,
 ) {
     GlassTopAppBar(
         expandable = !shouldShowSplitPane(),

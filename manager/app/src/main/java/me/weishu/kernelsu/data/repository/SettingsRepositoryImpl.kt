@@ -42,6 +42,10 @@ class SettingsRepositoryImpl : SettingsRepository {
         get() = prefs.getString("ui_mode", UiMode.DEFAULT_VALUE) ?: UiMode.DEFAULT_VALUE
         set(value) = prefs.edit { putString("ui_mode", value) }
 
+    override var uiSkin: String
+        get() = prefs.getString("kac_ui_skin", "native").orEmpty().ifBlank { "native" }
+        set(value) = prefs.edit { putString("kac_ui_skin", value) }
+
     override var checkUpdate: Boolean
         get() = prefs.getBoolean("check_update", true)
         set(value) = prefs.edit { putBoolean("check_update", value) }
@@ -130,6 +134,30 @@ class SettingsRepositoryImpl : SettingsRepository {
     override var customBackgroundScrimPercent: Int
         get() = prefs.getInt("custom_background_scrim_percent", 30).coerceIn(-60, 80)
         set(value) = prefs.edit { putInt("custom_background_scrim_percent", value.coerceIn(-60, 80)) }
+
+    override var homeBannerPath: String
+        get() = prefs.getString("home_banner_path", "").orEmpty()
+        set(value) = prefs.edit { putString("home_banner_path", value) }
+
+    override var homeBannerUpdatedAt: Long
+        get() = prefs.getLong("home_banner_updated_at", 0L)
+        set(value) = prefs.edit { putLong("home_banner_updated_at", value) }
+
+    override var customFontPath: String
+        get() = prefs.getString("custom_font_path", "").orEmpty()
+        set(value) = prefs.edit { putString("custom_font_path", value) }
+
+    override var customFontUpdatedAt: Long
+        get() = prefs.getLong("custom_font_updated_at", 0L)
+        set(value) = prefs.edit { putLong("custom_font_updated_at", value) }
+
+    override var launcherIconId: String
+        get() = prefs.getString("launcher_icon_id", "default").orEmpty().ifBlank { "default" }
+        set(value) = prefs.edit { putString("launcher_icon_id", value) }
+
+    override var updateMirrorMode: String
+        get() = prefs.getString("update_mirror_mode", "auto").orEmpty().ifBlank { "auto" }
+        set(value) = prefs.edit { putString("update_mirror_mode", value) }
 
     override var dismissSuitePrompt: Boolean
         get() = prefs.getBoolean("dismiss_suite_prompt", false)

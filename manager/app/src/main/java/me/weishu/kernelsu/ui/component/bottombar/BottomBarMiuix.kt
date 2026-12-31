@@ -2,16 +2,22 @@ package me.weishu.kernelsu.ui.component.bottombar
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import me.weishu.kernelsu.ui.navigation3.LocalNavigator
+import me.weishu.kernelsu.ui.navigation3.Route
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -36,6 +42,7 @@ import top.yukonga.miuix.kmp.glass.GlassNavigationBar
 import top.yukonga.miuix.kmp.glass.GlassNavigationItem
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.AppSettings
+import top.yukonga.miuix.kmp.icon.symbol.FolderFill
 import top.yukonga.miuix.kmp.icon.symbol.HomeScreen
 import top.yukonga.miuix.kmp.icon.symbol.OuterScreenApps
 import top.yukonga.miuix.kmp.icon.symbol.PrivacySecurity
@@ -55,6 +62,7 @@ fun BottomBarMiuix(
     if (!fullFeatured) return
 
     val mainState = LocalMainPagerState.current
+    val navigator = LocalNavigator.current
     val enableFloatingBottomBar = LocalEnableFloatingBottomBar.current
 
     val items = BottomBarDestination.entries.map { destination ->
@@ -66,47 +74,84 @@ fun BottomBarMiuix(
     val guardedModifier = modifier.pointerInput(Unit) {
         detectTapGestures { }
     }
+    val bottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        .let { inset -> if (inset != 0.dp) 8.dp + inset else 28.dp }
+    val folderIcon = remember { MiuixIcons.Symbol.FolderFill.toImageVector() }
+    val mappedSelected = if (mainState.selectedPage >= 2) mainState.selectedPage + 1 else mainState.selectedPage
     if (!enableFloatingBottomBar) {
         GlassNavigationBar(
-            items = items.mapIndexed { index, item ->
-                GlassNavigationItem(
-                    icon = item.icon,
-                    label = item.label,
-                    badge = rememberNavigationBadge(index, navigationBadge),
-                )
+            items = buildList {
+                items.forEachIndexed { index, item ->
+                    if (index == 2) {
+                        add(
+                            GlassNavigationItem(
+                                icon = folderIcon,
+                                label = "文件",
+                            )
+                        )
+                    }
+                    add(
+                        GlassNavigationItem(
+                            icon = item.icon,
+                            label = item.label,
+                            badge = rememberNavigationBadge(index, navigationBadge),
+                        )
+                    )
+                }
             },
-            selectedIndex = mainState.selectedPage,
-            onSelect = { mainState.animateToPage(it) },
+            selectedIndex = mappedSelected,
+            onSelect = { tapped ->
+                if (tapped == 2) {
+                    navigator.push(Route.FileBox)
+                } else {
+                    mainState.animateToPage(if (tapped > 2) tapped - 1 else tapped)
+                }
+            },
             backdrop = blurBackdrop.takeIf { isRuntimeShaderSupported() },
-            modifier = guardedModifier.padding(horizontal = 24.dp).widthIn(max = 400.dp),
+            modifier = guardedModifier.padding(horizontal = 16.dp).widthIn(max = 440.dp),
         )
     } else {
-        val bottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-            .let { inset -> if (inset != 0.dp) 8.dp + inset else 28.dp }
+        // 5 equal tabs integrated directly into the Liquid Glass bar: 主页 · 超级用户 · 文件 · 模块 · 设置
+        val fiveItems = buildList<Triple<String, ImageVector, Int?>> {
+            items.forEachIndexed { index, item ->
+                if (index == 2) add(Triple("文件", folderIcon, null))
+                add(Triple(item.label, item.icon, index))
+            }
+        }
         FloatingBottomBar(
             modifier = guardedModifier
-                .padding(start = 28.dp, end = 28.dp, bottom = bottomPadding),
-            selectedIndex = mainState.selectedPage,
-            onSelected = { mainState.animateToPage(it) },
+                .padding(start = 16.dp, end = 16.dp, bottom = bottomPadding),
+            selectedIndex = mappedSelected,
+            onSelected = { visualIdx ->
+                if (visualIdx == 2) {
+                    navigator.push(Route.FileBox)
+                } else {
+                    mainState.animateToPage(if (visualIdx > 2) visualIdx - 1 else visualIdx)
+                }
+            },
             backdrop = backdrop,
-            tabsCount = items.size,
+            tabsCount = fiveItems.size,
             isBlurEnabled = isRuntimeShaderSupported(),
+            actionTabIndex = 2,
         ) { activateTab ->
-            items.forEachIndexed { index, item ->
+            fiveItems.forEachIndexed { visualIdx, (label, iconVec, pageIdx) ->
+                val isSelected = pageIdx != null && mainState.selectedPage == pageIdx
                 FloatingBottomBarItem(
-                    selected = mainState.selectedPage == index,
+                    selected = isSelected,
                     onClick = {
-                        activateTab(index)
+                        if (visualIdx == 2) {
+                            navigator.push(Route.FileBox)
+                        } else {
+                            activateTab(visualIdx)
+                        }
                     },
-                    modifier = Modifier.defaultMinSize(minWidth = 76.dp)
+                    modifier = Modifier.defaultMinSize(minWidth = 60.dp)
                 ) {
-                    // Icon and label take LocalContentColor so the FloatingBottomBar backdrop copy
-                    // can recolor them to the accent tone inside the indicator pill.
-                    val badge = navigationBadgeFor(index, navigationBadge, floating = true)
+                    val badge = if (pageIdx != null) navigationBadgeFor(pageIdx, navigationBadge, floating = true) else null
                     val icon: @Composable () -> Unit = {
                         Icon(
-                            imageVector = item.icon,
-                            contentDescription = item.label,
+                            imageVector = iconVec,
+                            contentDescription = label,
                         )
                     }
                     if (badge != null) {
@@ -115,7 +160,7 @@ fun BottomBarMiuix(
                         icon()
                     }
                     Text(
-                        text = item.label,
+                        text = label,
                         fontSize = 11.sp,
                         lineHeight = 14.sp,
                         maxLines = 1,

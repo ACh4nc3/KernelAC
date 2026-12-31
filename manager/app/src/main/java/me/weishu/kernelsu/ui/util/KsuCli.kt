@@ -41,7 +41,7 @@ import java.util.zip.ZipFile
  */
 private const val TAG = "KsuCli"
 
-private fun getKsuDaemonPath(): String {
+internal fun getKsuDaemonPath(): String {
     return ksuApp.applicationInfo.nativeLibraryDir + File.separator + "libksud.so"
 }
 
@@ -54,8 +54,33 @@ data class FlashResult(val code: Int, val err: String, val showReboot: Boolean) 
 }
 
 object KsuCli {
-    val SHELL: Shell = createRootShell()
-    val GLOBAL_MNT_SHELL: Shell = createRootShell(true)
+    @Volatile
+    private var _shell: Shell? = null
+
+    @Volatile
+    private var _globalMntShell: Shell? = null
+
+    val SHELL: Shell
+        get() {
+            val cur = _shell
+            if (cur != null && cur.isAlive) return cur
+            return synchronized(this) {
+                val again = _shell
+                if (again != null && again.isAlive) again
+                else createRootShell(false).also { _shell = it }
+            }
+        }
+
+    val GLOBAL_MNT_SHELL: Shell
+        get() {
+            val cur = _globalMntShell
+            if (cur != null && cur.isAlive) return cur
+            return synchronized(this) {
+                val again = _globalMntShell
+                if (again != null && again.isAlive) again
+                else createRootShell(true).also { _globalMntShell = it }
+            }
+        }
 }
 
 fun getRootShell(globalMnt: Boolean = false): Shell {

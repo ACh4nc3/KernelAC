@@ -40,6 +40,9 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import me.weishu.kernelsu.R
 import me.weishu.kernelsu.data.repository.SettingsRepositoryImpl
+import androidx.compose.material.icons.rounded.FolderOpen
+import me.weishu.kernelsu.ui.navigation3.LocalNavigator
+import me.weishu.kernelsu.ui.navigation3.Route
 import me.weishu.kernelsu.ui.LocalMainPagerState
 
 @Composable
@@ -65,6 +68,7 @@ internal fun NavigationRailMaterial(
     modifier: Modifier = Modifier,
 ) {
     val mainPagerState = LocalMainPagerState.current
+    val navigator = LocalNavigator.current
 
     val items = listOf(
         Triple(R.string.home, Icons.Filled.Home, Icons.Outlined.Home),
@@ -106,6 +110,15 @@ internal fun NavigationRailMaterial(
         },
     ) {
         items.forEachIndexed { index, (label, selectedIcon, unselectedIcon) ->
+            if (index == 2) {
+                WideNavigationRailItem(
+                    railExpanded = expanded,
+                    selected = false,
+                    onClick = { navigator.push(Route.FileBox) },
+                    icon = { Icon(Icons.Rounded.FolderOpen, contentDescription = "文件") },
+                    label = { Text("文件") }
+                )
+            }
             val selected = mainPagerState.selectedPage == index
             WideNavigationRailItem(
                 railExpanded = expanded,

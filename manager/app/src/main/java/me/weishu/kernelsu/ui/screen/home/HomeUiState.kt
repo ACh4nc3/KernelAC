@@ -28,6 +28,7 @@ data class HomeUiState(
     val requiresNewKernel: Boolean,
     val requiresNewManager: Boolean,
     val isRootAvailable: Boolean,
+    val hasCheckedRoot: Boolean = false,
     val isSafeMode: Boolean,
     val isLateLoadMode: Boolean,
     val checkUpdateEnabled: Boolean,
@@ -35,12 +36,15 @@ data class HomeUiState(
     val currentManagerVersionCode: Long,
     val systemInfo: SystemInfo,
     val envReport: KacEnvReport = KacEnvReport(),
+    val isKacEnvGuardEnabled: Boolean = true,
     val shieldActionState: ShieldActionState = ShieldActionState.IDLE,
     val migrationInfo: KacMigrationInfo = KacMigrationInfo(),
     val migrationState: KacMigrationUiState = KacMigrationUiState(),
     val superuserCount: Int = 0,
     val activeModuleCount: Int = 0,
     val suitePromptDismissed: Boolean = false,
+    val homeBannerPath: String = "",
+    val homeBannerUpdatedAt: Long = 0L,
 ) {
     val isSELinuxPermissive: Boolean
         get() = systemInfo.selinuxStatus == "Permissive"
@@ -64,7 +68,7 @@ data class HomeUiState(
         get() = lkmMode == true && !isLkmBundled
 
     val showRootWarning: Boolean
-        get() = ksuVersion != null && !isRootAvailable
+        get() = hasCheckedRoot && ksuVersion != null && !isRootAvailable
 
     val showManagerPrBuildWarning: Boolean
         get() = isManager && isManagerPrBuild

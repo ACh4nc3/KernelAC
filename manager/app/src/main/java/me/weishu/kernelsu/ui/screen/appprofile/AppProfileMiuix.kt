@@ -52,11 +52,14 @@ import me.weishu.kernelsu.ui.component.profile.RootProfileConfig
 import me.weishu.kernelsu.ui.component.profile.TemplateConfig
 import me.weishu.kernelsu.ui.component.statustag.StatusTag
 import me.weishu.kernelsu.ui.theme.LocalEnableBlur
+import me.weishu.kernelsu.ui.theme.kacSkinCard
+import me.weishu.kernelsu.ui.theme.kacSkinCornerRadius
 import me.weishu.kernelsu.ui.util.LocalPageBackdrop
 import me.weishu.kernelsu.ui.util.listAppProfileTemplates
 import me.weishu.kernelsu.ui.util.overScrollTopAppBar
 import me.weishu.kernelsu.ui.util.ownerNameForUid
 import me.weishu.kernelsu.ui.util.rememberBlurBackdrop
+import me.weishu.kernelsu.ui.util.rememberEffectiveBackdrop
 import me.weishu.kernelsu.ui.util.setSepolicy
 import me.weishu.kernelsu.ui.util.shouldShowSplitPane
 import me.weishu.kernelsu.ui.viewmodel.SuperUserViewModel
@@ -68,7 +71,7 @@ import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.blur.LayerBackdrop
+import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
 import top.yukonga.miuix.kmp.glass.GlassIconButton
@@ -96,6 +99,7 @@ fun AppProfileScreenMiuix(
     val enableBlur = LocalEnableBlur.current
     val scrollBehavior = MiuixScrollBehavior()
     val backdrop = rememberBlurBackdrop(enableBlur)
+    val effectiveBackdrop = rememberEffectiveBackdrop(backdrop)
     Scaffold(
         topBar = {
             TopBar(
@@ -107,7 +111,7 @@ fun AppProfileScreenMiuix(
                 onForceStopApp = actions.onForceStopApp,
                 onRestartApp = actions.onRestartApp,
                 scrollBehavior = scrollBehavior,
-                backdrop = backdrop,
+                backdrop = effectiveBackdrop,
             )
         },
         popupHost = { },
@@ -193,7 +197,9 @@ private fun AppProfileInner(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp)
-                .padding(bottom = 12.dp),
+                .padding(bottom = 12.dp)
+                .kacSkinCard(16.dp),
+            cornerRadius = kacSkinCornerRadius(16.dp),
             insideMargin = PaddingValues(start = 12.dp, end = 16.dp, top = 10.dp, bottom = 10.dp)
         ) {
             Row(
@@ -302,7 +308,9 @@ private fun AppProfileInner(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp)
-                    .padding(bottom = 12.dp),
+                    .padding(bottom = 12.dp)
+                    .kacSkinCard(16.dp),
+                cornerRadius = kacSkinCornerRadius(16.dp),
             ) {
                 SwitchPreference(
                     startAction = {
@@ -381,7 +389,7 @@ private fun AppProfileInner(
         Spacer(Modifier.height(12.dp))
 
         AnimatedVisibility(
-            visible = isRootGranted,
+            visible = isRootGranted && rootMode != Mode.Default,
             enter = fadeIn() + expandVertically(),
             exit = fadeOut() + shrinkVertically()
         ) {
@@ -389,7 +397,9 @@ private fun AppProfileInner(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp)
-                    .padding(bottom = if (rootMode != Mode.Default) 12.dp else 0.dp),
+                    .padding(bottom = 12.dp)
+                    .kacSkinCard(16.dp),
+                cornerRadius = kacSkinCornerRadius(16.dp),
             ) {
                 AnimatedVisibility(
                     visible = rootMode == Mode.Template,
@@ -417,7 +427,7 @@ private fun AppProfileInner(
             }
         }
         AnimatedVisibility(
-            visible = !isRootGranted,
+            visible = !isRootGranted && nonRootMode != Mode.Default,
             enter = fadeIn() + expandVertically(),
             exit = fadeOut() + shrinkVertically()
         ) {
@@ -425,20 +435,16 @@ private fun AppProfileInner(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp)
-                    .padding(bottom = if (nonRootMode != Mode.Default) 12.dp else 0.dp),
+                    .padding(bottom = 12.dp)
+                    .kacSkinCard(16.dp),
+                cornerRadius = kacSkinCornerRadius(16.dp),
             ) {
-                AnimatedVisibility(
-                    visible = nonRootMode == Mode.Custom,
-                    enter = fadeIn() + expandVertically(),
-                    exit = fadeOut() + shrinkVertically()
-                ) {
-                    AppProfileConfig(
-                        fixedName = true,
-                        profile = profile,
-                        enabled = true,
-                        onProfileChange = onProfileChange
-                    )
-                }
+                AppProfileConfig(
+                    fixedName = true,
+                    profile = profile,
+                    enabled = true,
+                    onProfileChange = onProfileChange
+                )
             }
         }
 
@@ -451,7 +457,9 @@ private fun AppProfileInner(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp)
-                    .padding(bottom = 12.dp),
+                    .padding(bottom = 12.dp)
+                    .kacSkinCard(16.dp),
+                cornerRadius = kacSkinCornerRadius(16.dp),
             ) {
                 Spacer(Modifier.height(3.dp))
                 affectedApps.forEach { app ->
@@ -486,7 +494,7 @@ private fun TopBar(
     onForceStopApp: (String, Int) -> Unit = { _, _ -> },
     onRestartApp: (String, Int) -> Unit = { _, _ -> },
     scrollBehavior: ScrollBehavior,
-    backdrop: LayerBackdrop?,
+    backdrop: Backdrop?,
 ) {
     GlassTopAppBar(
         expandable = !shouldShowSplitPane(),
@@ -566,7 +574,9 @@ private fun ProfileBox(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = 12.dp)
+            .kacSkinCard(16.dp),
+        cornerRadius = kacSkinCornerRadius(16.dp),
     ) {
         GlassDropdownPreference(
             backdrop = LocalPageBackdrop.current,

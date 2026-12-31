@@ -164,3 +164,5 @@ val LocalCardBackgroundAlpha = staticCompositionLocalOf { 0.78f }
 val LocalBackgroundBlurPercent = staticCompositionLocalOf { 20 }
 
 val LocalBackgroundScrimPercent = staticCompositionLocalOf { 30 }
+
+val LocalCustomFontFamily = staticCompositionLocalOf<androidx.compose.ui.text.font.FontFamily?> { null }

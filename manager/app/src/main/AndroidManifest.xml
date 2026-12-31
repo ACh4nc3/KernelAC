@@ -72,6 +72,48 @@
             </intent-filter>
         </activity>
 
+        <activity-alias
+            android:name=".ui.LauncherAliasShield"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/ic_kac_alias_shield"
+            android:label="@string/app_name"
+            android:roundIcon="@drawable/ic_kac_alias_shield"
+            android:targetActivity=".ui.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".ui.LauncherAliasTools"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/ic_kac_alias_tools"
+            android:label="@string/kac_icon_tools"
+            android:roundIcon="@drawable/ic_kac_alias_tools"
+            android:targetActivity=".ui.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".ui.LauncherAliasCalc"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/ic_kac_alias_calc"
+            android:label="@string/kac_icon_calc"
+            android:roundIcon="@drawable/ic_kac_alias_calc"
+            android:targetActivity=".ui.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
         <activity
             android:name=".ui.webui.WebUIActivity"
             android:autoRemoveFromRecents="true"

@@ -2,6 +2,9 @@ package me.weishu.kernelsu.ui.util
 
 import androidx.compose.runtime.Immutable
 import com.topjohnwu.superuser.ShellUtils
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import me.weishu.kernelsu.Natives
 
 @Immutable
@@ -48,6 +51,9 @@ data class KacEnvReport(
 object KacEnvGuard {
     private const val GUARD_SCRIPT_PATH = "/data/adb/service.d/kac_env_guard.sh"
     private const val LEGACY_SCRIPT_PATH = "/data/adb/service.d/scene_env_guard.sh"
+
+    private val _envGuardEnabled = MutableStateFlow(true)
+    val envGuardEnabledFlow: StateFlow<Boolean> = _envGuardEnabled.asStateFlow()
 
     private val GUARD_SCRIPT_BODY = """
 #!/system/bin/sh
@@ -328,7 +334,9 @@ start_daemons
             KsuCli.SHELL,
             "([ ! -f ${KacShieldScope.STEALTH_DISABLED_PATH} ] || [ -f $GUARD_SCRIPT_PATH ]) && echo 1 || echo 0"
         )
-        return out.trim() == "1"
+        val enabled = out.trim() == "1"
+        _envGuardEnabled.value = enabled
+        return enabled
     }
 
     fun enable(): Boolean {
@@ -343,7 +351,9 @@ start_daemons
             chmod 755 $GUARD_SCRIPT_PATH &&
             sh $GUARD_SCRIPT_PATH --now
         """.trimIndent()
-        return KsuCli.SHELL.newJob().add(cmd).exec().isSuccess
+        val ok = KsuCli.SHELL.newJob().add(cmd).exec().isSuccess
+        if (ok) _envGuardEnabled.value = true
+        return ok
     }
 
     fun disable(): Boolean {
@@ -358,7 +368,9 @@ start_daemons
               ${'$'}IPT -X KAC_PORT_GUARD 2>/dev/null || true
             done
         """.trimIndent()
-        return KsuCli.SHELL.newJob().add(cmd).exec().isSuccess
+        val ok = KsuCli.SHELL.newJob().add(cmd).exec().isSuccess
+        if (ok) _envGuardEnabled.value = false
+        return ok
     }
 
     fun audit(isRootAvailable: Boolean): KacEnvReport {

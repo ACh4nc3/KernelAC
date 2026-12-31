@@ -25,6 +25,8 @@ import me.weishu.kernelsu.ui.UiMode
 import me.weishu.kernelsu.ui.component.dialog.rememberLoadingDialog
 import me.weishu.kernelsu.ui.navigation3.Navigator
 import me.weishu.kernelsu.ui.navigation3.Route
+import me.weishu.kernelsu.ui.util.DownloadCompletionAction
+import me.weishu.kernelsu.ui.util.DownloadManager
 import me.weishu.kernelsu.ui.util.reboot
 import me.weishu.kernelsu.ui.viewmodel.HomeViewModel
 import kotlin.time.Duration.Companion.milliseconds
@@ -51,7 +53,32 @@ fun HomePager(
 
     val actions = HomeActions(
         onInstallClick = { navigator.push(Route.Install) },
-        onOpenUrl = uriHandler::openUri,
+        onOpenUrl = { url ->
+            if (url.endsWith(".apk", ignoreCase = true)) {
+                val fileName = url.substringAfterLast('/').ifBlank { "KernelAC_update.apk" }
+                Toast.makeText(context, "开始下载 $fileName…", Toast.LENGTH_SHORT).show()
+                DownloadManager.enqueue(
+                    context = context,
+                    url = url,
+                    fileName = fileName,
+                    mimeType = "application/vnd.android.package-archive",
+                    completionAction = DownloadCompletionAction.OPEN_FILE,
+                    onCompleted = { uri ->
+                        runCatching {
+                            val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                                setDataAndType(uri, "application/vnd.android.package-archive")
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            context.startActivity(installIntent)
+                        }.onFailure {
+                            uriHandler.openUri(url)
+                        }
+                    },
+                )
+            } else {
+                uriHandler.openUri(url)
+            }
+        },
         onJailbreakClick = {
             loadingDialog.showLoading()
             context.startService(Intent(context, MagicaService::class.java))

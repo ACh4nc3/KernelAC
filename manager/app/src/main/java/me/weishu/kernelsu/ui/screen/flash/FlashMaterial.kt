@@ -1,5 +1,7 @@
 package me.weishu.kernelsu.ui.screen.flash
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -11,6 +13,7 @@ import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.captionBar
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
@@ -19,6 +22,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -34,19 +38,26 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import me.weishu.kernelsu.R
 import me.weishu.kernelsu.ui.component.KeyEventBlocker
 import me.weishu.kernelsu.ui.component.material.ExpressiveScaffold
 import me.weishu.kernelsu.ui.component.material.SnackBarHost
 import me.weishu.kernelsu.ui.component.material.TopBarBackButton
 import me.weishu.kernelsu.ui.component.material.expressiveTopAppBarColors
+import me.weishu.kernelsu.ui.util.KacWatermark
 
 @Composable
 fun FlashScreenMaterial(
@@ -141,12 +152,43 @@ fun FlashScreenMaterial(
                 scrollState.animateScrollTo(scrollState.maxValue)
             }
             Spacer(Modifier.height(innerPadding.calculateTopPadding()))
-            Text(
-                modifier = Modifier.padding(8.dp),
-                text = state.text,
-                style = MaterialTheme.typography.bodySmall,
-                fontFamily = FontFamily.Monospace,
-            )
+            val primaryColor = MaterialTheme.colorScheme.primary
+            val subColor = MaterialTheme.colorScheme.onSurfaceVariant
+            val onSurfaceColor = MaterialTheme.colorScheme.onSurface
+            val styledOutput = remember(state.text, primaryColor, subColor, onSurfaceColor) {
+                buildAnnotatedString {
+                    val lines = state.text.split("\n")
+                    lines.forEachIndexed { idx, line ->
+                        when {
+                            line in KacWatermark.asciiArtLines -> withStyle(
+                                SpanStyle(color = primaryColor, fontWeight = FontWeight.SemiBold)
+                            ) { append(line) }
+                            line.startsWith("  KernelAC v") || line == "─────────────────────────────────────────" -> withStyle(
+                                SpanStyle(color = subColor)
+                            ) { append(line) }
+                            else -> withStyle(SpanStyle(color = onSurfaceColor)) { append(line) }
+                        }
+                        if (idx < lines.lastIndex) append('\n')
+                    }
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+            ) {
+                BasicText(
+                    text = styledOutput,
+                    softWrap = false,
+                    style = TextStyle(
+                        fontFamily = KacWatermark.monoFontFamily,
+                        fontSize = 11.5.sp,
+                        lineHeight = 14.sp,
+                        color = onSurfaceColor,
+                    ),
+                )
+            }
             Spacer(
                 Modifier.height(
                     16.dp + 54.dp + navBars.calculateBottomPadding() + captionBar.calculateBottomPadding()

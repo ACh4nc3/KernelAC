@@ -49,6 +49,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import me.weishu.kernelsu.R
+import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.Restore
+import me.weishu.kernelsu.ui.util.UpdateMirrorMode
 import me.weishu.kernelsu.ui.UiMode
 import me.weishu.kernelsu.ui.component.KsuIsValid
 import me.weishu.kernelsu.ui.component.material.ExpressiveScaffold
@@ -115,6 +119,25 @@ fun SettingPagerMaterial(
                                 checked = uiState.checkModuleUpdate,
                                 onCheckedChange = actions.onSetCheckModuleUpdate
                             )
+                        },
+                        {
+                            val mirrorModes = UpdateMirrorMode.entries
+                            val mirrorLabels = listOf(
+                                stringResource(R.string.kac_mirror_auto),
+                                stringResource(R.string.kac_mirror_direct),
+                                "gh-proxy",
+                                "ghfast",
+                            )
+                            val selectedMirrorIdx = mirrorModes.indexOfFirst { it.id == uiState.updateMirrorMode }.coerceAtLeast(0)
+                            SegmentedDropdownItem(
+                                icon = Icons.Filled.CloudDownload,
+                                title = stringResource(R.string.kac_update_mirror_title),
+                                items = mirrorLabels,
+                                selectedIndex = selectedMirrorIdx,
+                                onItemSelected = { idx ->
+                                    actions.onSetUpdateMirrorMode(mirrorModes.getOrElse(idx) { UpdateMirrorMode.AUTO }.id)
+                                },
+                            )
                         }
                     )
                 )
@@ -145,6 +168,22 @@ fun SettingPagerMaterial(
                                     null
                                 )
                             }
+                        )
+                    }
+                    add {
+                        SegmentedListItem(
+                            onClick = actions.onExportBackup,
+                            headlineContent = { Text(stringResource(id = R.string.kac_backup_export)) },
+                            leadingContent = { Icon(Icons.Filled.Backup, null) },
+                            trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) }
+                        )
+                    }
+                    add {
+                        SegmentedListItem(
+                            onClick = actions.onImportBackup,
+                            headlineContent = { Text(stringResource(id = R.string.kac_backup_import)) },
+                            leadingContent = { Icon(Icons.Filled.Restore, null) },
+                            trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) }
                         )
                     }
                 }

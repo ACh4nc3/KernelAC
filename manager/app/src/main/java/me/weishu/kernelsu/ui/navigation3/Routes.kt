@@ -93,4 +93,24 @@ sealed interface Route : NavKey, Parcelable {
     @Parcelize
     @Serializable
     data class ScriptRun(@Serializable(with = ScriptRunArgSerializer::class) val arg: ScriptRunArg) : Route
+
+    @Parcelize
+    @Serializable
+    data object FileBox : Route
+
+    @Parcelize
+    @Serializable
+    data class FileEditor(val path: String) : Route
+
+    @Parcelize
+    @Serializable
+    data class Terminal(
+        val initialDir: String = "/sdcard",
+        val initialCommand: String = "",
+        val useRoot: Boolean = true,
+    ) : Route
+
+    @Parcelize
+    @Serializable
+    data class SqliteViewer(val path: String) : Route
 }

@@ -2,6 +2,7 @@ package me.weishu.kernelsu.data.repository
 
 interface SettingsRepository {
     var uiMode: String
+    var uiSkin: String
     var checkUpdate: Boolean
     var checkModuleUpdate: Boolean
     var themeMode: Int
@@ -24,6 +25,12 @@ interface SettingsRepository {
     var cardBackgroundAlphaPercent: Int
     var customBackgroundBlurPercent: Int
     var customBackgroundScrimPercent: Int
+    var homeBannerPath: String
+    var homeBannerUpdatedAt: Long
+    var customFontPath: String
+    var customFontUpdatedAt: Long
+    var launcherIconId: String
+    var updateMirrorMode: String
     var dismissSuitePrompt: Boolean
     var enableWebDebugging: Boolean
     var moduleSortEnabledFirst: Boolean

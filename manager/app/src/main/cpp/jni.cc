@@ -5,6 +5,11 @@
 #include <pwd.h>
 #include <unistd.h>
 #include <sys/wait.h>
+#include <sys/ioctl.h>
+#include <fcntl.h>
+#include <signal.h>
+#include <termios.h>
+#include <cstdlib>
 
 #include <android/log.h>
 #include <cstring>
@@ -420,4 +425,116 @@ Java_me_weishu_kernelsu_magica_AppZygotePreload_forkDontCareAndExecKsud(JNIEnv *
     fork_dont_care_and_exec_ksud(path, pkg);
     env->ReleaseStringUTFChars(ksud_path, path);
     env->ReleaseStringUTFChars(pkg_name, pkg);
+}
+
+extern "C"
+JNIEXPORT jintArray JNICALL
+Java_me_weishu_kernelsu_Natives_createPtyProcess(JNIEnv *env, jobject, jstring jcmd, jstring jcwd, jboolean useRoot) {
+    int ptm = open("/dev/ptmx", O_RDWR | O_NOCTTY | O_CLOEXEC);
+    if (ptm < 0) {
+        PLOGE("open /dev/ptmx");
+        return nullptr;
+    }
+    if (grantpt(ptm) != 0 || unlockpt(ptm) != 0) {
+        PLOGE("grantpt/unlockpt");
+        close(ptm);
+        return nullptr;
+    }
+    char pts_name[128] = {0};
+    if (ptsname_r(ptm, pts_name, sizeof(pts_name)) != 0) {
+        PLOGE("ptsname_r");
+        close(ptm);
+        return nullptr;
+    }
+
+    struct winsize ws = {};
+    ws.ws_row = 40;
+    ws.ws_col = 100;
+    ioctl(ptm, TIOCSWINSZ, &ws);
+
+    const char *c_cmd = jcmd ? env->GetStringUTFChars(jcmd, nullptr) : nullptr;
+    const char *c_cwd = jcwd ? env->GetStringUTFChars(jcwd, nullptr) : nullptr;
+
+    pid_t pid = fork();
+    if (pid < 0) {
+        PLOGE("fork pty");
+        if (c_cmd) env->ReleaseStringUTFChars(jcmd, c_cmd);
+        if (c_cwd) env->ReleaseStringUTFChars(jcwd, c_cwd);
+        close(ptm);
+        return nullptr;
+    }
+
+    if (pid == 0) {
+        setsid();
+        int pts = open(pts_name, O_RDWR);
+        if (pts < 0) _exit(126);
+        ioctl(pts, TIOCSCTTY, 0);
+        dup2(pts, STDIN_FILENO);
+        dup2(pts, STDOUT_FILENO);
+        dup2(pts, STDERR_FILENO);
+        if (pts > STDERR_FILENO) close(pts);
+        close(ptm);
+
+        // Close any leaked high fds from Android runtime
+        for (int fd = 3; fd < 256; ++fd) {
+            close(fd);
+        }
+
+        if (c_cwd && c_cwd[0] != '\0') {
+            chdir(c_cwd);
+        }
+        setenv("TERM", "xterm-256color", 1);
+        setenv("HOME", "/data/local/tmp", 1);
+
+        bool has_cmd = (c_cmd != nullptr && c_cmd[0] != '\0');
+        if (useRoot) {
+            if (has_cmd) {
+                execl("/system/bin/su", "su", "-c", c_cmd, nullptr);
+                execl("/sbin/su", "su", "-c", c_cmd, nullptr);
+                execlp("su", "su", "-c", c_cmd, nullptr);
+            } else {
+                execl("/system/bin/su", "su", nullptr);
+                execl("/sbin/su", "su", nullptr);
+                execlp("su", "su", nullptr);
+            }
+        } else {
+            if (has_cmd) {
+                execl("/system/bin/sh", "sh", "-c", c_cmd, nullptr);
+            } else {
+                execl("/system/bin/sh", "sh", nullptr);
+            }
+        }
+        _exit(127);
+    }
+
+    if (c_cmd) env->ReleaseStringUTFChars(jcmd, c_cmd);
+    if (c_cwd) env->ReleaseStringUTFChars(jcwd, c_cwd);
+
+    jintArray arr = env->NewIntArray(2);
+    if (arr) {
+        jint pair[2] = {ptm, (jint) pid};
+        env->SetIntArrayRegion(arr, 0, 2, pair);
+    } else {
+        close(ptm);
+    }
+    return arr;
+}
+
+extern "C"
+JNIEXPORT void JNICALL
+Java_me_weishu_kernelsu_Natives_killPtyProcess(JNIEnv *, jobject, jint pid, jint sig) {
+    if (pid <= 1) return;
+    kill(-pid, sig);
+    kill(pid, sig);
+}
+
+extern "C"
+JNIEXPORT jint JNICALL
+Java_me_weishu_kernelsu_Natives_waitPtyProcess(JNIEnv *, jobject, jint pid) {
+    if (pid <= 1) return -1;
+    int status = 0;
+    if (TEMP_FAILURE_RETRY(waitpid(pid, &status, 0)) < 0) return -1;
+    if (WIFEXITED(status)) return WEXITSTATUS(status);
+    if (WIFSIGNALED(status)) return 128 + WTERMSIG(status);
+    return 0;
 }

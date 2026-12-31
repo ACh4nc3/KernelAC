@@ -27,8 +27,13 @@ import me.weishu.kernelsu.data.repository.SettingsRepositoryImpl
 import me.weishu.kernelsu.ui.LocalMainPagerState
 import me.weishu.kernelsu.ui.component.miuix.GlassSearchHost
 import me.weishu.kernelsu.ui.component.miuix.LocalSearchTopPadding
+import me.weishu.kernelsu.ui.navigation3.LocalNavigator
+import me.weishu.kernelsu.ui.navigation3.Route
 import me.weishu.kernelsu.ui.theme.LocalEnableBlur
 import me.weishu.kernelsu.ui.util.rememberBlurBackdrop
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.FolderFill
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassNavigationItem
 import top.yukonga.miuix.kmp.glass.GlassNavigationRail
@@ -102,6 +107,7 @@ internal fun NavigationRailMiuix(
     content: @Composable () -> Unit,
 ) {
     val mainState = LocalMainPagerState.current
+    val navigator = LocalNavigator.current
     val titleAlpha: () -> Float = remember(state) { { state.progress } }
     val centerObstructionStart: () -> Dp = remember(state) {
         { if (!state.expanded && state.collapsedWidth > 0.dp) state.collapsedStart else Dp.Unspecified }
@@ -125,15 +131,33 @@ internal fun NavigationRailMiuix(
             }
         }
         GlassNavigationRail(
-            items = BottomBarDestination.entries.mapIndexed { index, destination ->
-                GlassNavigationItem(
-                    icon = destination.icon,
-                    label = stringResource(destination.label),
-                    badge = rememberNavigationBadge(index, navigationBadge),
-                )
+            items = buildList {
+                BottomBarDestination.entries.forEachIndexed { index, destination ->
+                    if (index == 2) {
+                        add(
+                            GlassNavigationItem(
+                                icon = MiuixIcons.Symbol.FolderFill.toImageVector(),
+                                label = "文件",
+                            )
+                        )
+                    }
+                    add(
+                        GlassNavigationItem(
+                            icon = destination.icon,
+                            label = stringResource(destination.label),
+                            badge = rememberNavigationBadge(index, navigationBadge),
+                        )
+                    )
+                }
             },
-            selectedIndex = mainState.selectedPage,
-            onSelect = { mainState.animateToPage(it) },
+            selectedIndex = if (mainState.selectedPage >= 2) mainState.selectedPage + 1 else mainState.selectedPage,
+            onSelect = { tapped ->
+                if (tapped == 2) {
+                    navigator.push(Route.FileBox)
+                } else {
+                    mainState.animateToPage(if (tapped > 2) tapped - 1 else tapped)
+                }
+            },
             backdrop = backdrop,
             modifier = Modifier.windowInsetsPadding(miuixSafeInsets()),
             defaultWindowInsetsPadding = false,

@@ -58,10 +58,15 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.flow.onEach
 import me.weishu.kernelsu.R
 import me.weishu.kernelsu.ui.component.miuix.effect.BgEffectBackground
+import me.weishu.kernelsu.ui.theme.LocalBackgroundImagePath
 import me.weishu.kernelsu.ui.theme.LocalEnableBlur
+import me.weishu.kernelsu.ui.theme.LocalKacUiSkin
 import me.weishu.kernelsu.ui.theme.isInDarkTheme
+import me.weishu.kernelsu.ui.theme.kacSkinCard
+import me.weishu.kernelsu.ui.theme.kacSkinCornerRadius
 import me.weishu.kernelsu.ui.util.overScrollTopAppBar
 import me.weishu.kernelsu.ui.util.rememberBlurBackdrop
+import me.weishu.kernelsu.ui.util.rememberEffectiveBackdrop
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
@@ -109,11 +114,12 @@ fun AboutScreenMiuix(
 
     val enableBlur = LocalEnableBlur.current
     val barBlurBackdrop = rememberBlurBackdrop(enableBlur)
+    val effectiveBarBackdrop = rememberEffectiveBackdrop(barBlurBackdrop)
 
     Scaffold(
         topBar = {
             GlassTopAppBar(
-                backdrop = barBlurBackdrop,
+                backdrop = effectiveBarBackdrop,
                 progressiveBlur = true,
                 expandable = false,
                 title = state.title,
@@ -172,8 +178,9 @@ private fun AboutContent(
 
     val isInDark = isInDarkTheme()
     val enableBlur = LocalEnableBlur.current
+    val hasCustomBg = LocalBackgroundImagePath.current.isNotEmpty() || LocalKacUiSkin.current.isAcg
     val effectBackground =
-        remember(enableBlur) { isRuntimeShaderSupported() && enableBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM }
+        remember(enableBlur, hasCustomBg) { !hasCustomBg && isRuntimeShaderSupported() && enableBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM }
 
     val logoBlend = remember(isInDark) {
         if (isInDark) {
@@ -388,7 +395,10 @@ private fun AboutContent(
                         .padding(bottom = innerPadding.calculateBottomPadding() + 12.dp),
                 ) {
                     GlassCard(
-                        modifier = Modifier.padding(horizontal = 12.dp),
+                        modifier = Modifier
+                            .padding(horizontal = 12.dp)
+                            .kacSkinCard(16.dp),
+                        cornerRadius = kacSkinCornerRadius(16.dp),
                         colors = GlassCardDefaults.colors(
                             color = if (effectBackground) GlassCardDefaults.color() else colorScheme.surfaceContainer,
                         ),

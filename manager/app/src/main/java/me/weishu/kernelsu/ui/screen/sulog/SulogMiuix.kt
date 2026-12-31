@@ -61,6 +61,8 @@ import me.weishu.kernelsu.ui.component.miuix.WarningCard
 import me.weishu.kernelsu.ui.component.miuix.searchPageModifier
 import me.weishu.kernelsu.ui.component.statustag.StatusTag
 import me.weishu.kernelsu.ui.theme.LocalEnableBlur
+import me.weishu.kernelsu.ui.theme.kacSkinCard
+import me.weishu.kernelsu.ui.theme.kacSkinCornerRadius
 import me.weishu.kernelsu.ui.util.LocalPageBackdrop
 import me.weishu.kernelsu.ui.util.SulogEntry
 import me.weishu.kernelsu.ui.util.SulogEventFilter
@@ -68,6 +70,7 @@ import me.weishu.kernelsu.ui.util.SulogFile
 import me.weishu.kernelsu.ui.util.horizontalOnly
 import me.weishu.kernelsu.ui.util.overScrollTopAppBar
 import me.weishu.kernelsu.ui.util.rememberBlurBackdrop
+import me.weishu.kernelsu.ui.util.rememberEffectiveBackdrop
 import me.weishu.kernelsu.ui.util.rememberTopBarOverlap
 import me.weishu.kernelsu.ui.util.shouldShowSplitPane
 import me.weishu.kernelsu.ui.util.verticalOnly
@@ -109,6 +112,7 @@ fun SulogScreenMiuix(
     val enableBlur = LocalEnableBlur.current
     val scrollBehavior = MiuixScrollBehavior()
     val backdrop = rememberBlurBackdrop(enableBlur)
+    val effectiveBackdrop = rememberEffectiveBackdrop(backdrop)
     val pullToRefreshState = rememberPullToRefreshState()
     val listState = rememberLazyListState()
     val refreshTexts = listOf(
@@ -146,7 +150,7 @@ fun SulogScreenMiuix(
                 GlassTopAppBar(
                     expandable = !shouldShowSplitPane(),
                     contentModifier = Modifier.glassSearchBarTransition(searchStatus.shouldExpand(), enableBlur) { 1f },
-                    backdrop = backdrop,
+                    backdrop = effectiveBackdrop,
                     progressiveBlur = true,
                     title = stringResource(R.string.settings_sulog),
                     navigationIcon = {
@@ -292,7 +296,9 @@ private fun SulogBrowseList(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp)
-                    .padding(bottom = 12.dp),
+                    .padding(bottom = 12.dp)
+                    .kacSkinCard(16.dp),
+                cornerRadius = kacSkinCornerRadius(16.dp),
             ) {
                 GlassDropdownPreference(
                     backdrop = LocalPageBackdrop.current,
@@ -415,7 +421,9 @@ private fun SulogEntryCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp)
-            .padding(bottom = 12.dp),
+            .padding(bottom = 12.dp)
+            .kacSkinCard(16.dp),
+        cornerRadius = kacSkinCornerRadius(16.dp),
         onClick = onClick,
         showIndication = true,
         insideMargin = PaddingValues(16.dp),

@@ -47,15 +47,18 @@ import androidx.compose.ui.unit.sp
 import me.weishu.kernelsu.R
 import me.weishu.kernelsu.ui.component.KeyEventBlocker
 import me.weishu.kernelsu.ui.theme.LocalEnableBlur
+import me.weishu.kernelsu.ui.theme.kacSkinCard
+import me.weishu.kernelsu.ui.theme.kacSkinCornerRadius
 import me.weishu.kernelsu.ui.util.overScrollTopAppBar
 import me.weishu.kernelsu.ui.util.rememberBlurBackdrop
+import me.weishu.kernelsu.ui.util.rememberEffectiveBackdrop
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.blur.LayerBackdrop
+import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassFloatingActionButton
 import top.yukonga.miuix.kmp.glass.GlassIconButton
@@ -103,6 +106,7 @@ fun ExecuteModuleActionScreenMiuix(
     )
     val enableBlur = LocalEnableBlur.current
     val backdrop = rememberBlurBackdrop(enableBlur)
+    val effectiveBackdrop = rememberEffectiveBackdrop(backdrop)
 
     BackHandler(enabled = !state.isComplete) { }
 
@@ -112,7 +116,7 @@ fun ExecuteModuleActionScreenMiuix(
                 onBack = actions.onBack,
                 onSave = actions.onSaveLog,
                 title = state.title ?: stringResource(R.string.action),
-                backdrop = backdrop,
+                backdrop = effectiveBackdrop,
                 scrollBehavior = scrollBehavior,
                 isContentScrolled = scrollState.canScrollBackward,
             )
@@ -121,7 +125,7 @@ fun ExecuteModuleActionScreenMiuix(
         floatingActionButton = {
             if (state.isComplete) {
                 GlassFloatingActionButton(
-                    backdrop = backdrop,
+                    backdrop = effectiveBackdrop,
                     onClick = actions.onClose,
                     modifier = Modifier
                         .offset {
@@ -189,7 +193,7 @@ private fun TopBar(
     onBack: () -> Unit = {},
     onSave: () -> Unit = {},
     title: String,
-    backdrop: LayerBackdrop?,
+    backdrop: Backdrop?,
     scrollBehavior: ScrollBehavior,
     isContentScrolled: Boolean,
 ) {
@@ -240,7 +244,9 @@ private fun ResultNoticeMiuix(notice: ActionResultNotice) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .kacSkinCard(16.dp),
+        cornerRadius = kacSkinCornerRadius(16.dp),
     ) {
         Text(
             text = notice.text,

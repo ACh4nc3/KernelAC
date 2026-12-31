@@ -11,6 +11,7 @@ import me.weishu.kernelsu.data.repository.SettingsRepository
 import me.weishu.kernelsu.data.repository.SettingsRepositoryImpl
 import me.weishu.kernelsu.ksuApp
 import me.weishu.kernelsu.ui.UiMode
+import me.weishu.kernelsu.ui.theme.KacUiSkin
 import me.weishu.kernelsu.ui.theme.ThemeController
 
 class MainActivityViewModel(
@@ -57,7 +58,10 @@ class MainActivityViewModel(
             cardBackgroundAlphaPercent = settingRepo.cardBackgroundAlphaPercent,
             customBackgroundBlurPercent = settingRepo.customBackgroundBlurPercent,
             customBackgroundScrimPercent = settingRepo.customBackgroundScrimPercent,
+            customFontPath = settingRepo.customFontPath,
+            customFontUpdatedAt = settingRepo.customFontUpdatedAt,
             uiMode = UiMode.fromValue(settingRepo.uiMode),
+            uiSkin = KacUiSkin.fromId(settingRepo.uiSkin),
         )
     }
 
@@ -76,12 +80,15 @@ class MainActivityViewModel(
             "enable_swipe_dismiss",
             "pager_interception_mode",
             "ui_mode",
+            "kac_ui_skin",
             "miuix_monet",
             "custom_background_path",
             "custom_background_updated_at",
             "card_background_alpha_percent",
             "custom_background_blur_percent",
             "custom_background_scrim_percent",
+            "custom_font_path",
+            "custom_font_updated_at",
         )
     }
 }

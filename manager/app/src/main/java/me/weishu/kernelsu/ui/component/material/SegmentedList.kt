@@ -3,15 +3,18 @@ package me.weishu.kernelsu.ui.component.material
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -45,6 +48,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -70,6 +74,11 @@ import androidx.compose.ui.unit.round
 import androidx.compose.ui.zIndex
 import kotlinx.coroutines.launch
 import me.weishu.kernelsu.ui.component.rememberControlledTextFieldState
+import me.weishu.kernelsu.ui.theme.LocalBackgroundImagePath
+import me.weishu.kernelsu.ui.theme.LocalKacUiSkin
+import me.weishu.kernelsu.ui.theme.kacSkinCard
+import me.weishu.kernelsu.ui.theme.kacSkinCornerRadius
+import me.weishu.kernelsu.ui.theme.kacSkinShape
 import kotlin.math.roundToInt
 
 val LocalListItemShapes = compositionLocalOf<ListItemShapes?> { null }
@@ -90,11 +99,47 @@ private fun defaultSegmentedColors(): ListItemColors = ListItemDefaults.segmente
 
 @Composable
 private fun defaultSingleSegmentedShape(index: Int, count: Int): ListItemShapes {
+    val skin = LocalKacUiSkin.current
     val base = ListItemDefaults.segmentedShapes(index, count)
-    return if (count == 1) {
-        base.copy(shape = MaterialTheme.shapes.large)
-    } else {
-        base
+    return when {
+        skin.isAcg -> base.copy(shape = RoundedCornerShape(kacSkinCornerRadius(16.dp)))
+        count == 1 -> base.copy(shape = MaterialTheme.shapes.large)
+        else -> base
+    }
+}
+
+@Composable
+private fun SegmentedSectionTitle(title: String) {
+    val hasCustomBg = LocalBackgroundImagePath.current.isNotEmpty() || LocalKacUiSkin.current.isAcg
+    if (!hasCustomBg) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmallEmphasized,
+            color = colorScheme.primary,
+            modifier = Modifier.padding(start = 16.dp, bottom = 8.dp)
+        )
+        return
+    }
+    Row(
+        modifier = Modifier
+            .padding(start = 4.dp, bottom = 8.dp)
+            .clip(kacSkinShape(999.dp))
+            .background(colorScheme.surfaceContainerHigh.copy(alpha = 0.84f))
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(5.dp)
+                .clip(CircleShape)
+                .background(colorScheme.primary)
+        )
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmallEmphasized,
+            color = colorScheme.onSurface,
+        )
     }
 }
 
@@ -107,16 +152,15 @@ fun SegmentedColumn(
 ) {
     if (content.isEmpty()) return
 
+    val skin = LocalKacUiSkin.current
     Column(modifier = modifier) {
         if (title.isNotEmpty()) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmallEmphasized,
-                color = colorScheme.primary,
-                modifier = Modifier.padding(start = 16.dp, bottom = 8.dp)
-            )
+            SegmentedSectionTitle(title)
         }
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(
+            modifier = if (skin.isAcg) Modifier.kacSkinCard(16.dp) else Modifier,
+            verticalArrangement = Arrangement.spacedBy(if (skin.isAcg) 1.dp else 2.dp),
+        ) {
             content.forEachIndexed { index, itemContent ->
                 CompositionLocalProvider(
                     LocalListItemShapes provides defaultSingleSegmentedShape(
@@ -159,14 +203,11 @@ fun SegmentedColumn(
     val entries = SegmentedColumnScope().apply(content).entries
     if (entries.isEmpty()) return
 
+    val skin = LocalKacUiSkin.current
+    val hasAnyVisible = entries.any { it.visible }
     Column(modifier = modifier) {
         if (title.isNotEmpty()) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmallEmphasized,
-                color = colorScheme.primary,
-                modifier = Modifier.padding(start = 16.dp, bottom = 8.dp)
-            )
+            SegmentedSectionTitle(title)
         }
 
         val floatSpring = spring<Float>(SegmentedSpringDamping, SegmentedSpringStiffness)
@@ -186,22 +227,25 @@ fun SegmentedColumn(
         val lastVisible = entries.indexOfLast { it.visible }
 
         Layout(
+            modifier = if (skin.isAcg && hasAnyVisible) Modifier.kacSkinCard(16.dp) else Modifier,
             content = {
                 entries.forEachIndexed { index, entry ->
                     key(entry.key ?: index) {
                         val isFirst = if (firstVisible == -1) index == 0 else index == firstVisible
                         val isLast = if (lastVisible == -1) index == entries.lastIndex else index == lastVisible
 
+                        val outerTarget = if (skin.isAcg) kacSkinCornerRadius(SegmentedOuterRadius) else SegmentedOuterRadius
+                        val innerTarget = if (skin.isAcg) 0.dp else SegmentedInnerRadius
                         val topRadius by animateDpAsState(
-                            if (isFirst) SegmentedOuterRadius else SegmentedInnerRadius,
+                            if (isFirst) outerTarget else innerTarget,
                             dpSpring, label = "SegmentedTopRadius"
                         )
                         val bottomRadius by animateDpAsState(
-                            if (isLast) SegmentedOuterRadius else SegmentedInnerRadius,
+                            if (isLast) outerTarget else innerTarget,
                             dpSpring, label = "SegmentedBottomRadius"
                         )
                         val gap by animateDpAsState(
-                            if (isFirst) 0.dp else ListItemDefaults.SegmentedGap,
+                            if (isFirst) 0.dp else if (skin.isAcg) 1.dp else ListItemDefaults.SegmentedGap,
                             dpSpring, label = "SegmentedGap"
                         )
 

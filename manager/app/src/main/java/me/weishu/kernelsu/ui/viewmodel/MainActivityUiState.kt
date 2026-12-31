@@ -3,6 +3,7 @@ package me.weishu.kernelsu.ui.viewmodel
 import androidx.compose.runtime.Immutable
 import me.weishu.kernelsu.ui.UiMode
 import me.weishu.kernelsu.ui.theme.AppSettings
+import me.weishu.kernelsu.ui.theme.KacUiSkin
 
 @Immutable
 data class MainActivityUiState(
@@ -19,5 +20,8 @@ data class MainActivityUiState(
     val cardBackgroundAlphaPercent: Int = 78,
     val customBackgroundBlurPercent: Int = 20,
     val customBackgroundScrimPercent: Int = 30,
+    val customFontPath: String = "",
+    val customFontUpdatedAt: Long = 0L,
     val uiMode: UiMode,
+    val uiSkin: KacUiSkin = KacUiSkin.NATIVE,
 )

@@ -3,11 +3,14 @@ package me.weishu.kernelsu.ui.screen.settings
 import androidx.compose.runtime.Immutable
 import com.materialkolor.dynamiccolor.ColorSpec
 import me.weishu.kernelsu.ui.UiMode
+import me.weishu.kernelsu.ui.theme.AnimeArtChannel
+import me.weishu.kernelsu.ui.theme.KacUiSkin
 import me.weishu.kernelsu.ui.theme.PaletteStyle
 
 @Immutable
 data class SettingsUiState(
     val uiMode: String = UiMode.DEFAULT_VALUE,
+    val uiSkin: KacUiSkin = KacUiSkin.NATIVE,
     val checkUpdate: Boolean = true,
     val checkModuleUpdate: Boolean = true,
     val themeMode: Int = 0,
@@ -29,6 +32,14 @@ data class SettingsUiState(
     val cardBackgroundAlphaPercent: Int = 78,
     val customBackgroundBlurPercent: Int = 20,
     val customBackgroundScrimPercent: Int = 30,
+    val homeBannerPath: String = "",
+    val homeBannerUpdatedAt: Long = 0L,
+    val customFontPath: String = "",
+    val customFontUpdatedAt: Long = 0L,
+    val launcherIconId: String = "default",
+    val updateMirrorMode: String = "auto",
+    val selectedAnimeChannel: AnimeArtChannel = AnimeArtChannel.ANIME_GENERAL,
+    val isFetchingAnimeArt: Boolean = false,
     val enableWebDebugging: Boolean = false,
 
     // Su Compat
@@ -76,7 +87,10 @@ data class SettingsUiState(
 data class SettingsScreenActions(
     val onSetCheckUpdate: (Boolean) -> Unit,
     val onSetCheckModuleUpdate: (Boolean) -> Unit,
+    val onSetUpdateMirrorMode: (String) -> Unit,
     val onOpenTheme: () -> Unit,
+    val onExportBackup: () -> Unit,
+    val onImportBackup: () -> Unit,
     val onSetUiModeIndex: (Int) -> Unit,
     val onOpenProfileTemplate: () -> Unit,
     val onSetSuCompatMode: (Int) -> Unit,
