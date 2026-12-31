@@ -12,20 +12,26 @@ A kernel-based root manager for Android GKI devices forked from [KernelSU](https
 [![License: GPL v2](https://img.shields.io/badge/License-GPL%20v2-orange.svg?logo=gnu)](https://www.gnu.org/licenses/old-licenses/gpl-2.0.en.html)
 [![License: GPL v3](https://img.shields.io/badge/License-GPL--3.0-orange.svg?logo=gnu)](https://www.gnu.org/licenses/gpl-3.0)
 
-KernelAC fixes and hardens common environment exposure and side-channel leaks found in stock KernelSU during daily and gaming use, and adds targeted per-app hiding directly in the manager.
+KernelAC hardens environment exposure and side-channel leaks found in stock KernelSU during daily and gaming use, and integrates per-app hiding, a dual-pane root file manager, a native PTY terminal, module risk scanning, and a visual skin studio directly in the manager.
 
-## Key Changes
+## Key Features
 
-- **Kernel-Level Leak Fixes (LKM)**
+- **Kernel-Level Stealth (LKM)**
   - Enables 5-path SELinux `setprocattr` cloaking by default and appends `dontaudit` rules to reduce `/proc/self/attr/*` and AVC audit log exposure.
   - Adds `kac_path_hide`: uses LSM inode hooks to hide common Soter paths from isolated apps without affecting system services or payment apps.
   - Scopes cross-UID `getpriority` / `ioprio_get` isolation strictly to the manager, root-granted apps, and UIDs in `/data/adb/kac/hidden_uids.txt`, leaving system UIDs and regular apps untouched.
 - **Daemon Improvements (`ksud`)**
   - Aligns debug/boot properties in `post-fs-data` before `zygote` starts and automatically syncs `/data/adb/kac/hidden_uids.txt`.
-  - Fixes `/data/local/tmp` permissions and cleans up mount leftovers in `boot-completed`.
-- **Targeted Hiding for Games & Daily Apps**
-  - Built-in **App Shield** screen to toggle hiding and isolation per app for games and daily apps, plus companion component and Keybox management.
-  - Redesigned manager UI supporting phones and landscape/portrait tablets (Miuix & Material themes).
+  - Fixes `/data/local/tmp` permissions, cleans up mount leftovers, and isolates local daemon ports in `boot-completed`.
+- **App Shield & Flash Safety**
+  - Built-in **App Shield** screen to toggle isolation per app for games and daily apps, verify Keyboxes online, adapt to late-load/jailbreak mode, and manage companion components.
+  - Automatic pre-flash module risk and stealth-conflict scanner.
+- **Dual-Pane FileBox & Native PTY Terminal**
+  - Integrated dual-pane root file manager with multi-select batch operations, text editor, ZIP browsing/packing/extraction, APK inspector & direct install, module ZIP flashing, Keybox import, SQLite viewer, hex preview, and hash verification.
+  - Native POSIX PTY interactive terminal supporting Root/Shell switching, live streaming execution for scripts and ELF binaries, interactive stdin, and multi-session tabs.
+- **Visual Skin Studio & Dual UI Engines**
+  - Full Miuix and Material 3 support across phones and portrait/landscape tablets, with a frameless cold-start animation.
+  - Multiple visual skins (*Sakura Glass*, *Starrail HUD*, *Neon Miku*), custom wallpapers & home banners, custom fonts, launcher icon disguise, update mirror switching, and one-tap config backup/restore.
 
 ## Supported GKI Kernels
 

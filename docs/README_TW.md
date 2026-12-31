@@ -12,20 +12,26 @@
 [![License: GPL v2](https://img.shields.io/badge/License-GPL%20v2-orange.svg?logo=gnu)](https://www.gnu.org/licenses/old-licenses/gpl-2.0.en.html)
 [![License: GPL v3](https://img.shields.io/badge/License-GPL--3.0-orange.svg?logo=gnu)](https://www.gnu.org/licenses/gpl-3.0)
 
-本專案主要針對原版 KernelSU 在日常與遊戲環境中的暴露與側漏問題進行修復和完善，並在管理器中加入面向遊戲及日常應用的針對性隱藏管理，減少額外折騰模組的成本。
+本專案針對原版 KernelSU 在日常與遊戲環境中的暴露與側漏問題進行強化，同時在管理器中整合應用隱藏、雙欄檔案箱、原生終端、模組刷入風險掃描與視覺皮膚工坊等功能。
 
-## 主要改動
+## 核心特性
 
-- **核心層環境側漏修復（LKM）**
+- **核心層環境隱匿（LKM）**
   - 預設開啟 5 路徑 SELinux `setprocattr` 隱匿並追加 `dontaudit` 策略，收斂 `/proc/self/attr/*` 與 AVC 稽核日誌外洩。
   - 新增 `kac_path_hide`：透過 LSM inode hook 對隔離應用隱藏常見 Soter 路徑，不影響系統服務及日常支付應用。
   - 針對性處理 `getpriority` / `ioprio_get` 跨 UID 探測：僅對管理器、已授權 Root 的應用及隱藏清單中的 UID 回傳 `-ESRCH`，不干擾系統 UID 與一般應用。
 - **守護行程完善（`ksud`）**
   - `post-fs-data` 階段於 `zygote` 啟動前對齊除錯／啟動相關屬性，並自動同步 `/data/adb/kac/hidden_uids.txt`。
-  - `boot-completed` 階段修正 `/data/local/tmp` 權限，清理殘留掛載狀態。
-- **面向遊戲與日常場景的隱藏管理**
-  - 管理器內建「應用護盾」頁面，可針對遊戲與日常軟體單獨勾選隱藏與隔離範圍，並支援按需管理配套元件與 Keybox。
-  - 重寫管理器首頁與分欄排版，適配手機直向與平板橫直向（支援 Miuix / Material 雙主題）。
+  - `boot-completed` 階段修正 `/data/local/tmp` 權限、清理殘留掛載並隔離本機監聽連接埠。
+- **應用護盾與刷入安全**
+  - 內建「應用護盾」頁面，可針對遊戲與日常軟體個別勾選隱藏與隔離範圍，支援 Keybox 線上校驗、越獄模式適配與配套元件管理。
+  - 模組刷入前自動執行高危腳本與隱匿衝突掃描預警。
+- **內建雙欄檔案箱與原生 PTY 終端**
+  - 整合左右雙欄 Root 檔案管理器（FileBox），支援多選批次操作、文字編輯、壓縮檔瀏覽／解壓／打包、APK 資訊與直裝、模組 ZIP 直刷、Keybox 匯入、SQLite 瀏覽、十六進位預覽與雜湊校驗。
+  - 內建原生 POSIX PTY 互動終端，支援 Root／一般權限切換、腳本與 ELF 執行檔即時輸出、互動輸入及多工作階段管理。
+- **視覺皮膚工坊與雙引擎介面**
+  - 完整適配 Miuix 與 Material 3 雙介面及手機／平板橫直向排版，內建無框冷啟動動效。
+  - 提供「櫻花琉璃」「星穹終端」「音域幻境」等視覺皮膚，支援自訂桌布、首頁頭圖、字體、桌面圖示偽裝、更新加速來源切換及設定備份還原。
 
 ## 支援的核心
 
