@@ -57,6 +57,7 @@ class DownloadService : Service() {
         const val ACTION_CANCEL = "me.weishu.kernelsu.action.CANCEL_DOWNLOAD"
         const val ACTION_DISMISS_DOWNLOAD = "me.weishu.kernelsu.action.DISMISS_DOWNLOAD"
         const val ACTION_INSTALL_MODULE = "me.weishu.kernelsu.action.INSTALL_MODULE"
+        const val ACTION_INSTALL_APK = "me.weishu.kernelsu.action.INSTALL_APK"
         const val EXTRA_URL = "url"
         const val EXTRA_TOKEN = "token"
         const val EXTRA_FILE_NAME = "fileName"
@@ -383,12 +384,26 @@ class DownloadService : Service() {
                     addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NEW_TASK)
                 }, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             ).also { builder.addAction(android.R.drawable.ic_menu_save, getString(R.string.download_install), it) }
-            DownloadCompletionAction.OPEN_FILE -> PendingIntent.getActivity(
-                this, id, Intent.createChooser(Intent(Intent.ACTION_VIEW).apply {
-                    setDataAndType(uri, resolveDownloadMimeType(fileName, mimeType))
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-                }, getString(R.string.open)), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            ).also { builder.addAction(android.R.drawable.ic_menu_view, getString(R.string.open), it) }
+            DownloadCompletionAction.OPEN_FILE -> {
+                if (fileName.endsWith(".apk", ignoreCase = true)) {
+                    PendingIntent.getActivity(
+                        this, id, Intent(this, MainActivity::class.java).apply {
+                            action = ACTION_INSTALL_APK
+                            putExtra(EXTRA_MODULE_URI, uri.toString())
+                            putExtra(EXTRA_DOWNLOAD_ID, id)
+                            putExtra(EXTRA_TOKEN, SettingsRepositoryImpl().intentToken)
+                            addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                    ).also { builder.addAction(android.R.drawable.ic_menu_save, getString(R.string.download_install), it) }
+                } else {
+                    PendingIntent.getActivity(
+                        this, id, Intent.createChooser(Intent(Intent.ACTION_VIEW).apply {
+                            setDataAndType(uri, resolveDownloadMimeType(fileName, mimeType))
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }, getString(R.string.open)), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                    ).also { builder.addAction(android.R.drawable.ic_menu_view, getString(R.string.open), it) }
+                }
+            }
         }
         builder.setContentIntent(primaryPendingIntent)
 

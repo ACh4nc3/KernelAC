@@ -27,6 +27,7 @@ import me.weishu.kernelsu.ui.navigation3.Navigator
 import me.weishu.kernelsu.ui.navigation3.Route
 import me.weishu.kernelsu.ui.util.DownloadCompletionAction
 import me.weishu.kernelsu.ui.util.DownloadManager
+import me.weishu.kernelsu.ui.util.KacRootFileEngine
 import me.weishu.kernelsu.ui.util.reboot
 import me.weishu.kernelsu.ui.viewmodel.HomeViewModel
 import kotlin.time.Duration.Companion.milliseconds
@@ -64,14 +65,22 @@ fun HomePager(
                     mimeType = "application/vnd.android.package-archive",
                     completionAction = DownloadCompletionAction.OPEN_FILE,
                     onCompleted = { uri ->
-                        runCatching {
-                            val installIntent = Intent(Intent.ACTION_VIEW).apply {
-                                setDataAndType(uri, "application/vnd.android.package-archive")
-                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                        scope.launch {
+                            val res = withContext(Dispatchers.IO) {
+                                KacRootFileEngine.installDownloadedUpdateApk(context, uri)
                             }
-                            context.startActivity(installIntent)
-                        }.onFailure {
-                            uriHandler.openUri(url)
+                            res.fold(
+                                onSuccess = { mode ->
+                                    when (mode) {
+                                        "root_self" -> Toast.makeText(context, "下载完成，正在通过 Root 自动覆盖更新…", Toast.LENGTH_SHORT).show()
+                                        "root_done" -> Toast.makeText(context, "安装成功", Toast.LENGTH_SHORT).show()
+                                        "need_permission" -> Toast.makeText(context, "请开启「安装未知应用」权限后再次点击更新", Toast.LENGTH_LONG).show()
+                                    }
+                                },
+                                onFailure = {
+                                    uriHandler.openUri(url)
+                                }
+                            )
                         }
                     },
                 )

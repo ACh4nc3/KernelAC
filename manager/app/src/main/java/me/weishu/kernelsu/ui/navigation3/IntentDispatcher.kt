@@ -15,8 +15,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.core.net.toUri
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import me.weishu.kernelsu.Natives
 import me.weishu.kernelsu.R
 import me.weishu.kernelsu.data.repository.SettingsRepositoryImpl
@@ -26,6 +28,7 @@ import me.weishu.kernelsu.ui.component.dialog.rememberConfirmDialog
 import me.weishu.kernelsu.ui.screen.flash.FlashIt
 import me.weishu.kernelsu.ui.screen.scriptrun.ScriptRunArg
 import me.weishu.kernelsu.ui.util.DownloadService
+import me.weishu.kernelsu.ui.util.KacRootFileEngine
 import me.weishu.kernelsu.ui.util.getFileName
 import me.weishu.kernelsu.ui.webui.WebUIActivity
 
@@ -78,6 +81,9 @@ private sealed interface PendingAction {
 
     /** Open a module's WebUI — triggered by shortcut. */
     data class OpenWebUI(val moduleId: String) : PendingAction
+
+    /** Install a downloaded update APK via Root or app-owned FileProvider. */
+    data class InstallApk(val uri: Uri) : PendingAction
 }
 
 private sealed interface KsuDeepLink {
@@ -104,6 +110,14 @@ private val ZIP_MIME_TYPES = setOf("application/zip", "application/x-zip-compres
  * Returns null if the intent carries no recognized action.
  */
 private fun resolveIntent(intent: Intent): PendingAction? {
+    // DownloadService notification: install APK update
+    if (intent.action == DownloadService.ACTION_INSTALL_APK) {
+        val token = intent.getStringExtra(DownloadService.EXTRA_TOKEN)?.takeIf { it.isNotBlank() } ?: return null
+        if (token != SettingsRepositoryImpl().intentToken) return null
+        val uriString = intent.getStringExtra(DownloadService.EXTRA_MODULE_URI) ?: return null
+        return PendingAction.InstallApk(uriString.toUri())
+    }
+
     // DownloadService notification: install module
     if (intent.action == DownloadService.ACTION_INSTALL_MODULE) {
         val token = intent.getStringExtra(DownloadService.EXTRA_TOKEN)?.takeIf { it.isNotBlank() } ?: return null
@@ -182,10 +196,26 @@ fun IntentDispatcher(intentChannel: ReceiveChannel<Intent>) {
     )
 
     CollectIntentChannel(intentChannel) { intent ->
-        if (!isManager) return@CollectIntentChannel
         val action = resolveIntent(intent) ?: return@CollectIntentChannel
+        if (action is PendingAction.InstallApk) {
+            val res = withContext(Dispatchers.IO) {
+                KacRootFileEngine.installDownloadedUpdateApk(context, action.uri)
+            }
+            res.onSuccess { mode ->
+                when (mode) {
+                    "root_self" -> Toast.makeText(context, "正在通过 Root 自动覆盖更新…", Toast.LENGTH_SHORT).show()
+                    "root_done" -> Toast.makeText(context, "安装成功", Toast.LENGTH_SHORT).show()
+                    "need_permission" -> Toast.makeText(context, "请开启「安装未知应用」权限后再次点击", Toast.LENGTH_LONG).show()
+                }
+            }.onFailure { err ->
+                Toast.makeText(context, err.message ?: "安装失败", Toast.LENGTH_SHORT).show()
+            }
+            return@CollectIntentChannel
+        }
+        if (!isManager) return@CollectIntentChannel
 
         when (action) {
+            is PendingAction.InstallApk -> Unit
             is PendingAction.InstallModule -> {
                 if (isSafeMode) {
                     Toast.makeText(

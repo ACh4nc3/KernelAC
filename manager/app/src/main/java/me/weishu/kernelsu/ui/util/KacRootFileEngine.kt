@@ -11,8 +11,10 @@ import android.graphics.Matrix
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.media.ExifInterface
+import android.net.Uri
 import android.os.Build
 import android.os.StatFs
+import android.provider.Settings
 import android.system.Os
 import android.system.OsConstants
 import android.util.LruCache
@@ -1183,24 +1185,117 @@ object KacRootFileEngine {
                 if (isTemp) local.delete()
             }
         } else {
-            val cmd = """
-                TMP=/data/local/tmp/kac_inst_${System.nanoTime()}.apk
-                cp -f ${q(apkPath)} "${'$'}TMP" &&
-                chmod 644 "${'$'}TMP" &&
-                pm install -r -d "${'$'}TMP"
-                RC=${'$'}?
-                rm -f "${'$'}TMP"
-                exit ${'$'}RC
-            """.trimIndent()
-            val res = withNewRootShell {
-                newJob().add(cmd).to(ArrayList<String>(), ArrayList<String>()).exec()
+            val localForInfo = ensureReadableLocalCopy(context, apkPath)
+            val isTempLocal = localForInfo?.parentFile?.name == "kac_fm_tmp"
+            val targetPkg = try {
+                localForInfo?.let { context.packageManager.getPackageArchiveInfo(it.absolutePath, 0)?.packageName }
+            } finally {
+                if (isTempLocal && localForInfo != null) localForInfo.delete()
             }
-            val out = (res.out + res.err).joinToString(" ").trim()
-            if (!res.isSuccess || !out.contains("Success", ignoreCase = true)) {
-                error(out.ifBlank { "安装失败" })
+            if (targetPkg == context.packageName) {
+                // Detached self-upgrade so ActivityManager killing io.kac.core mid-install never aborts pm install
+                val selfCmd = """
+                    TMP=/data/local/tmp/.kac_self_inst.apk
+                    cp -f ${q(apkPath)} "${'$'}TMP" &&
+                    chmod 644 "${'$'}TMP" &&
+                    nohup sh -c 'pm install -r -d /data/local/tmp/.kac_self_inst.apk >/dev/null 2>&1; rm -f /data/local/tmp/.kac_self_inst.apk; sleep 1; am start -n ${context.packageName}/me.weishu.kernelsu.ui.MainActivity >/dev/null 2>&1' >/dev/null 2>&1 </dev/null &
+                """.trimIndent()
+                val ok = withNewRootShell { newJob().add(selfCmd).exec().isSuccess }
+                if (!ok) error("启动自更新失败")
+                "Success"
+            } else {
+                val cmd = """
+                    TMP=/data/local/tmp/kac_inst_${System.nanoTime()}.apk
+                    cp -f ${q(apkPath)} "${'$'}TMP" &&
+                    chmod 644 "${'$'}TMP" &&
+                    pm install -r -d "${'$'}TMP"
+                    RC=${'$'}?
+                    rm -f "${'$'}TMP"
+                    exit ${'$'}RC
+                """.trimIndent()
+                val res = withNewRootShell {
+                    newJob().add(cmd).to(ArrayList<String>(), ArrayList<String>()).exec()
+                }
+                val out = (res.out + res.err).joinToString(" ").trim()
+                if (!res.isSuccess || !out.contains("Success", ignoreCase = true)) {
+                    error(out.ifBlank { "安装失败" })
+                }
+                "Success"
             }
-            "Success"
         }
+    }
+
+    /**
+     * Installs an in-app downloaded APK URI without ever exposing a `MediaStore.Downloads` URI
+     * to OEM file managers (which on Xiaomi HyperOS triggers "檔案管理沒有權限安裝").
+     * - When Root is active (LKM / GKI / Jailbreak): installs silently via detached `pm install -r -d`
+     *   and auto-relaunches KernelAC if self-upgrading.
+     * - When Root is not active: stages into private `FileProvider` and invokes system `PackageInstaller`
+     *   directly (prompting `ACTION_MANAGE_UNKNOWN_APP_SOURCES` if not yet granted).
+     */
+    fun installDownloadedUpdateApk(context: Context, uri: Uri): Result<String> = runCatching {
+        val otaDir = File(context.cacheDir, "kac_ota").apply { mkdirs() }
+        otaDir.listFiles()?.forEach { if (it.isFile) it.delete() }
+        val staged = File(otaDir, "KernelAC_update.apk")
+        context.contentResolver.openInputStream(uri)?.use { inp ->
+            FileOutputStream(staged).use { out -> inp.copyTo(out) }
+        } ?: error("读取下载安装包失败")
+        if (staged.length() < 64 * 1024L) error("安装包不完整")
+
+        val archiveInfo = context.packageManager.getPackageArchiveInfo(staged.absolutePath, 0)
+            ?: error("安装包校验失败")
+        val isSelfUpgrade = archiveInfo.packageName == context.packageName
+
+        if (rootAvailable()) {
+            if (isSelfUpgrade) {
+                val cmd = """
+                    TMP=/data/local/tmp/.kac_ota_update.apk
+                    cp -f ${q(staged.absolutePath)} "${'$'}TMP" &&
+                    chmod 644 "${'$'}TMP" &&
+                    nohup sh -c 'pm install -r -d /data/local/tmp/.kac_ota_update.apk >/dev/null 2>&1; rm -f /data/local/tmp/.kac_ota_update.apk; sleep 1; am start -n ${context.packageName}/me.weishu.kernelsu.ui.MainActivity >/dev/null 2>&1' >/dev/null 2>&1 </dev/null &
+                """.trimIndent()
+                val ok = withNewRootShell { newJob().add(cmd).exec().isSuccess }
+                if (ok) return@runCatching "root_self"
+            } else {
+                val cmd = """
+                    TMP=/data/local/tmp/.kac_ota_ext.apk
+                    cp -f ${q(staged.absolutePath)} "${'$'}TMP" &&
+                    chmod 644 "${'$'}TMP" &&
+                    pm install -r -d "${'$'}TMP"
+                    RC=${'$'}?
+                    rm -f "${'$'}TMP"
+                    exit ${'$'}RC
+                """.trimIndent()
+                val res = withNewRootShell { newJob().add(cmd).to(ArrayList<String>(), ArrayList<String>()).exec() }
+                if (res.isSuccess && (res.out + res.err).joinToString(" ").contains("Success", ignoreCase = true)) {
+                    staged.delete()
+                    return@runCatching "root_done"
+                }
+            }
+        }
+
+        // Non-root fallback via app-owned FileProvider + REQUEST_INSTALL_PACKAGES (bypasses Xiaomi File Explorer)
+        if (!context.packageManager.canRequestPackageInstalls()) {
+            val permIntent = Intent(
+                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:${context.packageName}"),
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(permIntent)
+            return@runCatching "need_permission"
+        }
+
+        val providerUri = FileProvider.getUriForFile(
+            context,
+            "${BuildConfig.APPLICATION_ID}.fileprovider",
+            staged,
+        )
+        val installIntent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(providerUri, "application/vnd.android.package-archive")
+            putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(installIntent)
+        "package_installer"
     }
 
     fun extractInstalledAppApk(context: Context, packageName: String, destDir: String): Result<String> = runCatching {
