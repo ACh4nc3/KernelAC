@@ -75,7 +75,7 @@ class ShieldScopeViewModel : ViewModel() {
             val result = withContext(Dispatchers.IO) {
                 val hasRoot = rootAvailable()
                 val status = KacShieldScope.getEngineStatus(hasRoot)
-                val suite = KacSuiteManager.inspect(hasRoot)
+                val suite = KacSuiteManager.inspect(hasRoot, forceRefreshTee = !useCache)
                 val shielded = if (hasRoot) KacShieldScope.loadShieldedPackages() else emptySet()
                 val appsResult = SuperUserViewModel.loadApps(useCache = useCache)
                 val rawApps = appsResult.getOrNull()?.suApps.orEmpty()
@@ -184,9 +184,9 @@ class ShieldScopeViewModel : ViewModel() {
     fun initializeCloudSuite() {
         if (_uiState.value.isSuiteBusy) return
         viewModelScope.launch {
-            _uiState.update { it.copy(isSuiteBusy = true, suiteStatusMessage = "正在检查云端护盾套件…") }
+            _uiState.update { it.copy(isSuiteBusy = true, suiteStatusMessage = "正在检查云端护盾核心套件…") }
             val result = withContext(Dispatchers.IO) {
-                KacSuiteManager.initializeSuite(includeOptional = true) { msg ->
+                KacSuiteManager.initializeSuite(includeOptional = false) { msg ->
                     _uiState.update { it.copy(suiteStatusMessage = msg) }
                 }
             }

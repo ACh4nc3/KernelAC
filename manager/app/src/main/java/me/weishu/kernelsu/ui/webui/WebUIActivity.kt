@@ -98,13 +98,22 @@ private fun MainContent(activity: ComponentActivity, onFinish: () -> Unit) {
             }
         }
 
+        is WebUIEvent.Reload -> {
+            LaunchedEffect(event) {
+                if (moduleId != null) {
+                    webUIState.uiEvent = WebUIEvent.Loading
+                    prepareWebView(activity, moduleId, webUIState)
+                }
+            }
+        }
+
         is WebUIEvent.Close -> {
             LaunchedEffect(event) { onFinish() }
         }
 
         else -> {}
     }
-    val isLoading = webUIState.uiEvent is WebUIEvent.Loading
+    val isLoading = webUIState.uiEvent is WebUIEvent.Loading || webUIState.uiEvent is WebUIEvent.Reload
 
     Crossfade(targetState = isLoading, animationSpec = tween(300)) { loading ->
         if (loading) {

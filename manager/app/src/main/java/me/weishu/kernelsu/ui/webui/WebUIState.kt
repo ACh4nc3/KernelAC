@@ -14,6 +14,7 @@ import me.weishu.kernelsu.R
 
 sealed class WebUIEvent {
     data object Loading : WebUIEvent()
+    data object Reload : WebUIEvent()
     data object WebViewReady : WebUIEvent()
     data class Error(val message: String) : WebUIEvent()
     data object Close : WebUIEvent()

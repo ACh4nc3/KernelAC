@@ -218,15 +218,101 @@ object KacMigrator {
         onLog("  修补镜像校验通过 (${patchedSize / 1024} KB · ${patchedSha.take(12)}…)")
 
         onLog("[4/5] 写入分区并执行 SHA-256 逐字节回读校验…")
-        val (flashOk, _) = execOut(
-            "blockdev --setrw '$part' 2>/dev/null || true; dd if='$patchedImg' of='$part' bs=4096 conv=fsync && sync"
-        )
-        val (_, rbOut) = execOut("head -c '$patchedSize' '$part' 2>/dev/null | sha256sum")
-        val readbackSha = rbOut.firstOrNull()?.trim()?.split(Regex("\\s+"))?.firstOrNull().orEmpty()
+        val partBaseName = when {
+            part.contains("/init_boot") -> "init_boot"
+            part.contains("/vendor_boot") -> "vendor_boot"
+            else -> "boot"
+        }
+        val (_, realOut) = execOut("readlink -f '$part' 2>/dev/null || echo '$part'")
+        val realPart = realOut.firstOrNull()?.trim().orEmpty().ifEmpty { part }
 
-        if (!flashOk || readbackSha != patchedSha) {
-            onLog("  ⚠️ 回读校验不匹配，正在自动回滚原分区…")
-            execOut("blockdev --setrw '$part' 2>/dev/null || true; dd if='$PRE_BACKUP_IMG' of='$part' bs=4096 conv=fsync && sync")
+        val unlockCmd = """
+            DEV_NAME=${'$'}(basename '$realPart')
+            [ -w "/sys/block/${'$'}DEV_NAME/force_ro" ] && echo 0 > "/sys/block/${'$'}DEV_NAME/force_ro" 2>/dev/null || true
+            [ -w "/sys/class/block/${'$'}DEV_NAME/force_ro" ] && echo 0 > "/sys/class/block/${'$'}DEV_NAME/force_ro" 2>/dev/null || true
+            [ -w "/sys/class/block/${'$'}DEV_NAME/ro" ] && echo 0 > "/sys/class/block/${'$'}DEV_NAME/ro" 2>/dev/null || true
+            blockdev --setrw '$realPart' 2>/dev/null || blockdev --setrw '$part' 2>/dev/null || true
+        """.trimIndent()
+
+        var expectedSha = patchedSha
+        var expectedSize = patchedSize
+        var flashOk: Boolean
+        var flashLogs: List<String>
+
+        // Prefer native ksud Rust flash (direct ioctl BLKROSET + write_all + sync_all) when patching in-place
+        if (sourceImg == PRE_BACKUP_IMG) {
+            val nativeFlashName = "kac_flashed_verify.img"
+            val (nOk, nOut) = execOut(
+                """
+                $unlockCmd
+                '$ksudBin' boot-patch --kmi '${info.currentKmi}' --partition '$partBaseName' --flash --out '$WORK_DIR' --out-name '$nativeFlashName' &&
+                sync &&
+                (blockdev --flushbufs '$realPart' 2>/dev/null || true)
+                """.trimIndent()
+            )
+            flashOk = nOk
+            flashLogs = nOut
+            if (flashOk) {
+                val (_, fInfo) = execOut("stat -c '%s' '$WORK_DIR/$nativeFlashName' && sha256sum '$WORK_DIR/$nativeFlashName'")
+                val fSz = fInfo.getOrNull(0)?.trim()?.toLongOrNull() ?: 0L
+                val fSha = fInfo.getOrNull(1)?.trim()?.split(Regex("\\s+"))?.firstOrNull().orEmpty()
+                if (fSz >= 65536L && fSha.length == 64) {
+                    expectedSize = fSz
+                    expectedSha = fSha
+                }
+            } else {
+                onLog("  原生写入通道受限，切换块设备写入重试…")
+                val (ddOk, ddOut) = execOut(
+                    """
+                    $unlockCmd
+                    (dd if='$patchedImg' of='$realPart' bs=4096 conv=notrunc,fsync || dd if='$patchedImg' of='$realPart' bs=4096 conv=notrunc) &&
+                    sync &&
+                    (blockdev --flushbufs '$realPart' 2>/dev/null || true)
+                    """.trimIndent()
+                )
+                flashOk = ddOk
+                flashLogs = ddOut
+            }
+        } else {
+            val (ddOk, ddOut) = execOut(
+                """
+                $unlockCmd
+                (dd if='$patchedImg' of='$realPart' bs=4096 conv=notrunc,fsync || dd if='$patchedImg' of='$realPart' bs=4096 conv=notrunc) &&
+                sync &&
+                (blockdev --flushbufs '$realPart' 2>/dev/null || true)
+                """.trimIndent()
+            )
+            flashOk = ddOk
+            flashLogs = ddOut
+        }
+
+        // Exact-byte read-back via block-aligned dd (avoids toybox/busybox head -c incompatibilities)
+        val readbackCmd = if (expectedSize % 4096L == 0L) {
+            val blocks = expectedSize / 4096L
+            "sync; blockdev --flushbufs '$realPart' 2>/dev/null || true; dd if='$realPart' bs=4096 count=$blocks 2>/dev/null | sha256sum"
+        } else {
+            "sync; blockdev --flushbufs '$realPart' 2>/dev/null || true; head -c '$expectedSize' '$realPart' 2>/dev/null | sha256sum"
+        }
+        val (_, rbOut) = execOut(readbackCmd)
+        val readbackSha = rbOut.lastOrNull { line ->
+            val tok = line.trim().split(Regex("\\s+")).firstOrNull().orEmpty()
+            tok.length == 64 && tok.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }
+        }?.trim()?.split(Regex("\\s+"))?.firstOrNull().orEmpty()
+
+        if (!flashOk || readbackSha != expectedSha) {
+            val errHint = flashLogs.filter { it.isNotBlank() }.takeLast(2).joinToString(" | ")
+            onLog("  ⚠️ 回读校验不匹配 (预期 ${expectedSha.take(12)} / 实际 ${readbackSha.take(12).ifEmpty { "空" }})，正在自动回滚原分区…")
+            if (errHint.isNotBlank()) {
+                onLog("  诊断信息: $errHint")
+            }
+            execOut(
+                """
+                $unlockCmd
+                (dd if='$PRE_BACKUP_IMG' of='$realPart' bs=4096 conv=notrunc,fsync || dd if='$PRE_BACKUP_IMG' of='$realPart' bs=4096 conv=notrunc) &&
+                sync &&
+                (blockdev --flushbufs '$realPart' 2>/dev/null || true)
+                """.trimIndent()
+            )
             execOut("rm -rf '$WORK_DIR'")
             error("分区回读 SHA-256 校验失败，已自动回滚至原备份镜像")
         }

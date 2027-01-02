@@ -37,7 +37,16 @@ enum class KacSuiteComponentId(
     ),
     ALWAYS_STRONG(
         moduleId = "tricky_store",
-        equivalentModuleIds = listOf("tricky_store", "tricky_store_oss", "teesimulator", "teesimulator_rs", "ohmykeymint", "alwaysstrong"),
+        equivalentModuleIds = listOf(
+            "tricky_store",
+            "tricky_store_oss",
+            "teesimulator",
+            "teesimulator_rs",
+            "ohmykeymint",
+            "custommykeymint",
+            "CustomMyKeymint",
+            "alwaysstrong",
+        ),
         displayName = "AlwaysStrong",
         updateJsonUrl = "https://gitlab.com/Evokerr/AlwaysStrong/-/raw/main/update.json",
         fallbackZipUrl = "https://gitlab.com/api/v4/projects/87739512/packages/generic/AlwaysStrong/v1.0.6.1/AlwaysStrong-v1.0.6.1.zip",
@@ -97,16 +106,21 @@ data class KacSuiteComponentStatus(
     val enabled: Boolean = false,
     val version: String = "",
     val matchedModuleId: String = component.moduleId,
+    val matchedModuleName: String = "",
     val skippedForNativeTee: Boolean = false,
 ) {
     val active: Boolean get() = installed && enabled
     val satisfied: Boolean get() = active || skippedForNativeTee
+    val effectiveName: String
+        get() = matchedModuleName.takeIf { it.isNotBlank() && installed } ?: component.displayName
 }
 
 @Immutable
 data class KacSuiteReport(
     val hasRoot: Boolean = false,
     val nativeTeeIntact: Boolean = false,
+    val isJailbreakMode: Boolean = false,
+    val externalTeeSatisfied: Boolean = false,
     val components: List<KacSuiteComponentStatus> = KacSuiteComponentId.entries.map {
         KacSuiteComponentStatus(component = it)
     },
@@ -115,6 +129,8 @@ data class KacSuiteReport(
     val keyboxHealth: KeyboxHealthInfo = KeyboxHealthInfo(),
     val stockSecurityPatch: String = "",
 ) {
+    val coreActiveCount: Int get() = components.count { it.component.requiredForCore && it.satisfied }
+    val coreTotalCount: Int get() = components.count { it.component.requiredForCore }
     val activeCount: Int get() = components.count { it.satisfied }
     val totalCount: Int get() = components.size
     val missingCoreCount: Int get() = components.count { it.component.requiredForCore && !it.satisfied }
@@ -125,10 +141,13 @@ data class KacSuiteReport(
 /**
  * KernelAC (KAC) Cloud Shield Suite Auto-Initializer & Keybox Diagnostics.
  *
- * - Automatically detects Jailbreak / Late-Load mode (locked Bootloader with intact hardware TEE)
- *   and skips TrickyStore/AlwaysStrong so genuine hardware attestation is never downgraded.
+ * - Zero-button hardware KeyStore attestation probe (KacTeeProbe) automatically recognizes
+ *   Jailbreak / Late-Load and Pseudo-Relocked Bootloader devices (intact hardware TEE) and skips
+ *   TrickyStore/AlwaysStrong without requiring any manual toggle.
  * - Recognizes equivalent community modules (ReZygisk, NeoZygisk, TEESimulator, OhMyKeymint,
- *   HMA-OSS UID, etc.) instead of forcing one hardcoded module ID.
+ *   CustomMyKeymint, HMA-OSS UID, etc.) and displays their real installed name.
+ * - Keeps FuseHide strictly optional (never auto-installed) because hooking MediaProvider FUSE
+ *   can destabilize /storage/emulated/0 on some Android 15/16 ROMs.
  * - Inspects local Keybox XML expiration, RKP green/orange state, and optional Google CRL status.
  */
 object KacSuiteManager {
@@ -144,30 +163,51 @@ object KacSuiteManager {
             .build()
     }
 
-    fun inspect(hasRoot: Boolean): KacSuiteReport {
+    fun isNativeTeeIntactQuick(): Boolean {
+        if (runCatching { Natives.isLateLoadMode }.getOrDefault(false)) return true
+        val teeModInstalled = runCatching {
+            KsuCli.SHELL.newJob().add(
+                """
+                FOUND=0
+                for m in tricky_store tricky_store_oss teesimulator teesimulator_rs ohmykeymint custommykeymint CustomMyKeymint alwaysstrong; do
+                  if [ -d "/data/adb/modules/${'$'}m" ] && [ ! -f "/data/adb/modules/${'$'}m/disable" ] && [ ! -f "/data/adb/modules/${'$'}m/remove" ]; then
+                    FOUND=1; break
+                  fi
+                done
+                echo "${'$'}FOUND"
+                """.trimIndent()
+            ).to(ArrayList<String>(), null).exec().out.firstOrNull()?.trim() == "1"
+        }.getOrDefault(false)
+        if (teeModInstalled) return false
+        return KacTeeProbe.probe().isLockedAndTrusted
+    }
+
+    fun inspect(hasRoot: Boolean, forceRefreshTee: Boolean = false): KacSuiteReport {
         if (!hasRoot) return KacSuiteReport(hasRoot = false)
 
-        val nativeTeeIntact = runCatching { Natives.isLateLoadMode }.getOrDefault(false)
+        val isJailbreak = runCatching { Natives.isLateLoadMode }.getOrDefault(false)
+        val hwTee = KacTeeProbe.probe(forceRefresh = forceRefreshTee)
 
         val script = buildString {
             for (c in KacSuiteComponentId.entries) {
                 val ids = c.equivalentModuleIds.joinToString(" ")
                 appendLine(
                     """
-                    FOUND_ID=""; FOUND_EN=0; FOUND_VER=""
+                    FOUND_ID=""; FOUND_EN=0; FOUND_VER=""; FOUND_NAME=""
                     for mid in $ids; do
                       dir="/data/adb/modules/${'$'}mid"
                       if [ -d "${'$'}dir" ] && [ ! -f "${'$'}dir/remove" ]; then
                         en=1; [ -f "${'$'}dir/disable" ] && en=0
                         ver=${'$'}(grep -m1 '^version=' "${'$'}dir/module.prop" 2>/dev/null | cut -d= -f2-)
-                        FOUND_ID="${'$'}mid"; FOUND_EN=${'$'}en; FOUND_VER="${'$'}ver"
+                        nm=${'$'}(grep -m1 '^name=' "${'$'}dir/module.prop" 2>/dev/null | cut -d= -f2-)
+                        FOUND_ID="${'$'}mid"; FOUND_EN=${'$'}en; FOUND_VER="${'$'}ver"; FOUND_NAME="${'$'}nm"
                         [ "${'$'}en" = "1" ] && break
                       fi
                     done
                     if [ -n "${'$'}FOUND_ID" ]; then
-                      echo "MOD:${c.moduleId}=1|${'$'}FOUND_EN|${'$'}FOUND_VER|${'$'}FOUND_ID"
+                      echo "MOD:${c.moduleId}=1|${'$'}FOUND_EN|${'$'}FOUND_VER|${'$'}FOUND_ID|${'$'}FOUND_NAME"
                     else
-                      echo "MOD:${c.moduleId}=0|0||"
+                      echo "MOD:${c.moduleId}=0|0|||"
                     fi
                     """.trimIndent()
                 )
@@ -193,20 +233,24 @@ object KacSuiteManager {
                     val eq = rest.indexOf('=')
                     if (eq > 0) {
                         val id = rest.substring(0, eq)
-                        val parts = rest.substring(eq + 1).split('|', limit = 4)
+                        val parts = rest.substring(eq + 1).split('|', limit = 5)
                         val comp = KacSuiteComponentId.entries.firstOrNull { it.moduleId == id }
                         if (comp != null && parts.size >= 2) {
                             val installed = parts[0] == "1"
                             val enabled = parts[1] == "1"
                             val version = parts.getOrElse(2) { "" }.trim()
                             val matchedId = parts.getOrElse(3) { id }.ifBlank { id }
+                            val rawName = parts.getOrElse(4) { "" }.trim()
+                                .removePrefix("Zygisk - ")
+                                .removePrefix("Zygisk-")
+                                .trim()
                             modMap[id] = KacSuiteComponentStatus(
                                 component = comp,
                                 installed = installed,
                                 enabled = enabled,
                                 version = version,
                                 matchedModuleId = matchedId,
-                                skippedForNativeTee = nativeTeeIntact && comp.isTeeModule && !(installed && enabled),
+                                matchedModuleName = rawName,
                             )
                         }
                     }
@@ -223,6 +267,17 @@ object KacSuiteManager {
             }
         }
 
+        val teeStatus = modMap[KacSuiteComponentId.ALWAYS_STRONG.moduleId]
+        val teeModActive = teeStatus?.active == true
+        // Automatic zero-button detection: if no TEE module is active, check Jailbreak or real Hardware KeyStore RootOfTrust!
+        val nativeTeeIntact = !teeModActive && (isJailbreak || hwTee.isLockedAndTrusted)
+        // If an external KeyMint module (e.g. CustomMyKeymint / OhMyKeymint) is active without tricky_store/keybox.xml,
+        // and hardware attestation already reports locked & trusted, don't falsely warn about missing keybox.xml!
+        val externalTeeSatisfied = teeModActive && kbBytes == 0L && (
+            hwTee.isLockedAndTrusted ||
+                teeStatus.matchedModuleId.lowercase(Locale.US) in setOf("custommykeymint", "ohmykeymint")
+            )
+
         // If user uses LSPosed HMA (no Zygisk module dir, but active HMA config exists), mark HMA satisfied
         val hmaStatus = modMap[KacSuiteComponentId.HMA_OSS.moduleId]
         if (hmaStatus != null && !hmaStatus.active && hmaCfgExists) {
@@ -230,12 +285,13 @@ object KacSuiteManager {
                 installed = true,
                 enabled = true,
                 matchedModuleId = "hma_lsposed",
+                matchedModuleName = "HMA",
             )
         }
 
         val statuses = KacSuiteComponentId.entries.map { comp ->
-            modMap[comp.moduleId] ?: KacSuiteComponentStatus(
-                component = comp,
+            val base = modMap[comp.moduleId] ?: KacSuiteComponentStatus(component = comp)
+            base.copy(
                 skippedForNativeTee = nativeTeeIntact && comp.isTeeModule,
             )
         }
@@ -249,6 +305,8 @@ object KacSuiteManager {
         return KacSuiteReport(
             hasRoot = true,
             nativeTeeIntact = nativeTeeIntact,
+            isJailbreakMode = isJailbreak,
+            externalTeeSatisfied = externalTeeSatisfied,
             components = statuses,
             keyboxExists = kbBytes > 0L,
             keyboxSizeBytes = kbBytes,
@@ -446,7 +504,7 @@ object KacSuiteManager {
     }
 
     fun initializeSuite(
-        includeOptional: Boolean = true,
+        includeOptional: Boolean = false,
         onProgress: (String) -> Unit = {},
     ): Result<Pair<Int, Boolean>> {
         val report = inspect(true)

@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -73,6 +74,7 @@ import me.weishu.kernelsu.ui.theme.kacSkinCard
 import me.weishu.kernelsu.ui.theme.kacSkinCornerRadius
 import me.weishu.kernelsu.ui.theme.kacSkinShape
 import me.weishu.kernelsu.ui.theme.keyColorOptions
+import me.weishu.kernelsu.ui.theme.rememberKacWallpaperBitmap
 import me.weishu.kernelsu.ui.util.KacLauncherIcon
 
 enum class KacThemeCategory(
@@ -116,6 +118,8 @@ data class KacLivePreviewSpec(
     val outlineColor: Color,
     val backgroundPath: String,
     val backgroundUpdatedAt: Long,
+    val homeBannerPath: String = "",
+    val homeBannerUpdatedAt: Long = 0L,
     val cardAlpha: Float,
     val blurPercent: Int,
     val scrimPercent: Int,
@@ -141,6 +145,9 @@ fun KacCompactThemePreviewCard(
 ) {
     val previewShape = kacSkinShape(22.dp)
     val isAcgSkin = LocalKacUiSkin.current.isAcg
+    val bannerBitmap = if (spec.homeBannerPath.isNotEmpty()) {
+        rememberKacWallpaperBitmap(spec.homeBannerPath, spec.homeBannerUpdatedAt)
+    } else null
     Surface(
         modifier = modifier
             .fillMaxWidth()
@@ -158,6 +165,7 @@ fun KacCompactThemePreviewCard(
         ) {
             KacMiniDevicePreview(
                 spec = spec,
+                bannerBitmap = bannerBitmap,
                 modifier = Modifier
                     .width(78.dp)
                     .aspectRatio(0.56f),
@@ -249,6 +257,40 @@ fun KacCompactThemePreviewCard(
                         }
                     }
                 }
+
+                if (bannerBitmap != null) {
+                    Box(
+                        modifier = Modifier
+                            .widthIn(max = 240.dp)
+                            .fillMaxWidth()
+                            .padding(top = 2.dp)
+                            .height(56.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .border(0.75.dp, spec.outlineColor.copy(alpha = 0.28f), RoundedCornerShape(12.dp)),
+                    ) {
+                        Image(
+                            bitmap = bannerBitmap,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(4.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(Color.Black.copy(alpha = 0.56f))
+                                .padding(horizontal = 7.dp, vertical = 2.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.kac_theme_banner_active_badge),
+                                color = Color.White,
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -257,6 +299,7 @@ fun KacCompactThemePreviewCard(
 @Composable
 private fun KacMiniDevicePreview(
     spec: KacLivePreviewSpec,
+    bannerBitmap: androidx.compose.ui.graphics.ImageBitmap?,
     modifier: Modifier = Modifier,
 ) {
     val screenBase = when {
@@ -265,6 +308,7 @@ private fun KacMiniDevicePreview(
         else -> Color(0xFFF3F5F9)
     }
     val hasBg = spec.backgroundPath.isNotEmpty()
+    val hasBanner = bannerBitmap != null
     val effectiveCardAlpha = if (hasBg) spec.cardAlpha else 1f
     val heroCardColor = spec.primaryColor.copy(alpha = if (hasBg) (effectiveCardAlpha + 0.14f).coerceAtMost(0.96f) else 0.92f)
     val infoCardColor = spec.cardColor.copy(alpha = effectiveCardAlpha)
@@ -293,13 +337,13 @@ private fun KacMiniDevicePreview(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(horizontal = 6.dp, vertical = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(5.dp),
+                verticalArrangement = Arrangement.spacedBy(if (hasBanner) 4.dp else 5.dp),
             ) {
                 // Mock top bar title
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 2.dp, bottom = 2.dp),
+                        .padding(top = 2.dp, bottom = if (hasBanner) 1.dp else 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
@@ -318,16 +362,33 @@ private fun KacMiniDevicePreview(
                     )
                 }
 
+                // Live Home Header Banner inside the miniature phone frame
+                if (bannerBitmap != null) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(26.dp)
+                            .clip(RoundedCornerShape(7.dp)),
+                    ) {
+                        Image(
+                            bitmap = bannerBitmap,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                }
+
                 // Hero working card
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(30.dp)
+                        .height(if (hasBanner) 22.dp else 30.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .background(heroCardColor)
-                        .padding(6.dp),
+                        .padding(if (hasBanner) 4.dp else 6.dp),
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(if (hasBanner) 2.dp else 3.dp)) {
                         Box(
                             modifier = Modifier
                                 .width(28.dp)
@@ -354,7 +415,7 @@ private fun KacMiniDevicePreview(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(22.dp)
+                                .height(if (hasBanner) 16.dp else 22.dp)
                                 .clip(RoundedCornerShape(7.dp))
                                 .background(infoCardColor),
                         )

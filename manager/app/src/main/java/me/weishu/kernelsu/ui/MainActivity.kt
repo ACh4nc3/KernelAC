@@ -171,7 +171,13 @@ class MainActivity : ComponentActivity() {
         val isManager = Natives.isManager
         if (isManager && Natives.kernelUAPIVersion == Natives.managerUAPIVersion) install()
 
-        if (savedInstanceState == null) intent?.let { intentChannel.trySend(it) }
+        val isRestoredInstance = savedInstanceState != null
+        if (isRestoredInstance) {
+            coldSplashPlayed = true
+            intent?.let { /* avoid re-dispatching stale intent */ }
+        } else {
+            intent?.let { intentChannel.trySend(it) }
+        }
 
         setContent {
             val viewModel = viewModel<MainActivityViewModel>()
@@ -456,7 +462,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
 
-                        var showColdSplash by remember { mutableStateOf(!coldSplashPlayed) }
+                        var showColdSplash by remember { mutableStateOf(!isRestoredInstance && !coldSplashPlayed) }
                         if (showColdSplash) {
                             KacSplashOverlay(
                                 darkMode = darkMode,

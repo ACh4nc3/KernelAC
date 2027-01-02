@@ -286,4 +286,135 @@ object KacFileBoxIcons {
             close()
         }
     }
+
+    // Unified rounded folder contour
+    val Folder: ImageVector by lazy {
+        lineIcon("KacFolder") {
+            moveTo(3.8f, 7.2f)
+            quadTo(3.8f, 5.2f, 5.8f, 5.2f)
+            lineTo(9.6f, 5.2f)
+            lineTo(11.6f, 7.5f)
+            lineTo(18.2f, 7.5f)
+            quadTo(20.2f, 7.5f, 20.2f, 9.5f)
+            lineTo(20.2f, 16.8f)
+            quadTo(20.2f, 18.8f, 18.2f, 18.8f)
+            lineTo(5.8f, 18.8f)
+            quadTo(3.8f, 18.8f, 3.8f, 16.8f)
+            close()
+        }
+    }
+
+    // Image frame with mountain curve & sun dot
+    val ImageFile: ImageVector by lazy {
+        lineIcon("KacImageFile") {
+            moveTo(6.2f, 4.8f); lineTo(17.8f, 4.8f)
+            quadTo(19.5f, 4.8f, 19.5f, 6.5f); lineTo(19.5f, 17.5f)
+            quadTo(19.5f, 19.2f, 17.8f, 19.2f); lineTo(6.2f, 19.2f)
+            quadTo(4.5f, 19.2f, 4.5f, 17.5f); lineTo(4.5f, 6.5f)
+            quadTo(4.5f, 4.8f, 6.2f, 4.8f)
+            close()
+            moveTo(4.8f, 15.8f); lineTo(9.2f, 11.6f); lineTo(13.2f, 15.2f); lineTo(16.0f, 12.8f); lineTo(19.2f, 15.8f)
+            moveTo(15.2f, 8.6f); lineTo(15.3f, 8.6f)
+        }
+    }
+
+    // Code / Config document (< />)
+    val CodeDoc: ImageVector by lazy {
+        lineIcon("KacCodeDoc") {
+            moveTo(9.2f, 8.2f); lineTo(5.2f, 12f); lineTo(9.2f, 15.8f)
+            moveTo(14.8f, 8.2f); lineTo(18.8f, 12f); lineTo(14.8f, 15.8f)
+            moveTo(13.2f, 7.2f); lineTo(10.8f, 16.8f)
+        }
+    }
+
+    // Dual opposite horizontal arrows for pane sync (⇄)
+    val SyncDual: ImageVector by lazy {
+        lineIcon("KacSyncDual") {
+            moveTo(5f, 8.5f); lineTo(19f, 8.5f)
+            moveTo(15.5f, 5.2f); lineTo(19f, 8.5f); lineTo(15.5f, 11.8f)
+            moveTo(19f, 15.5f); lineTo(5f, 15.5f)
+            moveTo(8.5f, 12.2f); lineTo(5f, 15.5f); lineTo(8.5f, 18.8f)
+        }
+    }
+
+    // Bookmark ribbon
+    val Bookmark: ImageVector by lazy {
+        lineIcon("KacBookmark") {
+            moveTo(6.8f, 4.5f); lineTo(17.2f, 4.5f)
+            quadTo(18.8f, 4.5f, 18.8f, 6.2f)
+            lineTo(18.8f, 19.5f)
+            lineTo(12f, 15.2f)
+            lineTo(5.2f, 19.5f)
+            lineTo(5.2f, 6.2f)
+            quadTo(5.2f, 4.5f, 6.8f, 4.5f)
+            close()
+        }
+    }
+
+    // Plus inside soft rounded square (New item)
+    val NewAdd: ImageVector by lazy {
+        lineIcon("KacNewAdd") {
+            moveTo(6.8f, 4.5f); lineTo(17.2f, 4.5f)
+            quadTo(19.5f, 4.5f, 19.5f, 6.8f); lineTo(19.5f, 17.2f)
+            quadTo(19.5f, 19.5f, 17.2f, 19.5f); lineTo(6.8f, 19.5f)
+            quadTo(4.5f, 19.5f, 4.5f, 17.2f); lineTo(4.5f, 6.8f)
+            quadTo(4.5f, 4.5f, 6.8f, 4.5f)
+            close()
+            moveTo(12f, 8.5f); lineTo(12f, 15.5f)
+            moveTo(8.5f, 12f); lineTo(15.5f, 12f)
+        }
+    }
+
+    // Batch check square (Multi-select / Select All)
+    val SelectAll: ImageVector by lazy {
+        lineIcon("KacSelectAll") {
+            moveTo(6.8f, 4.8f); lineTo(17.2f, 4.8f)
+            quadTo(19.2f, 4.8f, 19.2f, 6.8f); lineTo(19.2f, 17.2f)
+            quadTo(19.2f, 19.2f, 17.2f, 19.2f); lineTo(6.8f, 19.2f)
+            quadTo(4.8f, 19.2f, 4.8f, 17.2f); lineTo(4.8f, 6.8f)
+            quadTo(4.8f, 4.8f, 6.8f, 4.8f)
+            close()
+            moveTo(8.6f, 12.2f); lineTo(11.1f, 14.7f); lineTo(15.6f, 9.6f)
+        }
+    }
+
+    // Invert selection (split circle with diagonal)
+    val InvertSelect: ImageVector by lazy {
+        lineIcon("KacInvertSelect") {
+            moveTo(12f, 4.5f)
+            quadTo(19.5f, 4.5f, 19.5f, 12f)
+            quadTo(19.5f, 19.5f, 12f, 19.5f)
+            quadTo(4.5f, 19.5f, 4.5f, 12f)
+            quadTo(4.5f, 4.5f, 12f, 4.5f)
+            close()
+            moveTo(6.8f, 17.2f); lineTo(17.2f, 6.8f)
+        }
+    }
+
+    // Info / Properties circle (i)
+    val InfoProps: ImageVector by lazy {
+        lineIcon("KacInfoProps") {
+            moveTo(12f, 4.5f)
+            quadTo(19.5f, 4.5f, 19.5f, 12f)
+            quadTo(19.5f, 19.5f, 12f, 19.5f)
+            quadTo(4.5f, 19.5f, 4.5f, 12f)
+            quadTo(4.5f, 4.5f, 12f, 4.5f)
+            close()
+            moveTo(12f, 11.2f); lineTo(12f, 15.8f)
+            moveTo(12f, 8.2f); lineTo(12.05f, 8.2f)
+        }
+    }
+
+    // Share tray + upward arrow
+    val Share: ImageVector by lazy {
+        lineIcon("KacShare") {
+            moveTo(12f, 14.2f); lineTo(12f, 4.5f)
+            moveTo(8.5f, 8f); lineTo(12f, 4.5f); lineTo(15.5f, 8f)
+            moveTo(7.5f, 11.2f); lineTo(6.2f, 11.2f)
+            quadTo(4.8f, 11.2f, 4.8f, 12.6f); lineTo(4.8f, 17.8f)
+            quadTo(4.8f, 19.2f, 6.2f, 19.2f); lineTo(17.8f, 19.2f)
+            quadTo(19.2f, 19.2f, 19.2f, 17.8f); lineTo(19.2f, 12.6f)
+            quadTo(19.2f, 11.2f, 17.8f, 11.2f); lineTo(16.5f, 11.2f)
+        }
+    }
 }

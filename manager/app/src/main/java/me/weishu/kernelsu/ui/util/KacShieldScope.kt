@@ -392,7 +392,7 @@ object KacShieldScope {
                 }
             }
 
-            val hideSoter = !SOTER_KEEP_APPS.contains(packageName) && !runCatching { Natives.isLateLoadMode }.getOrDefault(false)
+            val hideSoter = !SOTER_KEEP_APPS.contains(packageName) && !KacSuiteManager.isNativeTeeIntactQuick()
             val hideA11y = DETECTOR_A11Y_HIDE_APPS.contains(packageName)
             val existing = scope.optJSONObject(packageName)
             if (existing == null) {

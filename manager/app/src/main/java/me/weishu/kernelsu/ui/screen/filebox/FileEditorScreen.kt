@@ -58,6 +58,9 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -180,6 +183,7 @@ fun FileEditorScreen(path: String) {
     var totalFileBytes by remember { mutableLongStateOf(0L) }
     var isSaving by remember { mutableStateOf(false) }
     var showFindDialog by remember { mutableStateOf(false) }
+    var showUnsavedExitDialog by remember { mutableStateOf(false) }
     var highlightQuery by remember { mutableStateOf("") }
 
     LaunchedEffect(path) {
@@ -235,19 +239,26 @@ fun FileEditorScreen(path: String) {
         }
     }
 
-    fun save() {
+    fun save(exitAfterSave: Boolean = false) {
         if (isSaving) return
         isSaving = true
         val fullText = chunks.joinToString("\n") { it.text }
+        val keepTailOffset = if (hasMoreBytes) nextOffsetBytes else null
         scope.launch {
             val res = withContext(Dispatchers.IO) {
-                KacRootFileEngine.writeTextFilePreservePerms(context, path, fullText)
+                KacRootFileEngine.writeTextFilePreservePerms(
+                    context = context,
+                    path = path,
+                    content = fullText,
+                    keepTailFromOffset = keepTailOffset,
+                )
             }
             isSaving = false
             res.fold(
                 onSuccess = {
                     isDirty = false
                     Toast.makeText(context, "已保存", Toast.LENGTH_SHORT).show()
+                    if (exitAfterSave) navigator.pop()
                 },
                 onFailure = {
                     Toast.makeText(context, it.message ?: "保存失败", Toast.LENGTH_SHORT).show()
@@ -255,6 +266,12 @@ fun FileEditorScreen(path: String) {
             )
         }
     }
+
+    NavigationBackHandler(
+        state = rememberNavigationEventState(NavigationEventInfo.None),
+        isBackEnabled = isDirty && !showUnsavedExitDialog,
+        onBackCompleted = { showUnsavedExitDialog = true },
+    )
 
     Scaffold(
         containerColor = if (hasCustomBg) Color.Transparent else colorScheme.surface,
@@ -265,7 +282,9 @@ fun FileEditorScreen(path: String) {
                 expandable = false,
                 title = if (isDirty) "$fileName *" else fileName,
                 navigationIcon = {
-                    GlassIconButton(onClick = { navigator.pop() }) {
+                    GlassIconButton(onClick = {
+                        if (isDirty) showUnsavedExitDialog = true else navigator.pop()
+                    }) {
                         Icon(
                             modifier = Modifier.size(28.dp).graphicsLayer {
                                 if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
@@ -277,6 +296,29 @@ fun FileEditorScreen(path: String) {
                     }
                 },
                 actions = {
+                    if (isDirty) {
+                        Box(
+                            modifier = Modifier
+                                .padding(end = 6.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(colorScheme.primary)
+                                .clickable(enabled = !isSaving) { save() }
+                                .padding(horizontal = 13.dp, vertical = 6.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (isSaving) {
+                                CircularProgressIndicator(size = 14.dp)
+                            } else {
+                                Text(
+                                    text = "保存",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
                     GlassMenuButton(
                         icon = MiuixIcons.Symbol.More.toImageVector(),
                         contentDescription = "更多",
@@ -549,6 +591,39 @@ fun FileEditorScreen(path: String) {
                         modifier = Modifier.weight(1f),
                     ) { Text("全部替换", style = MiuixTheme.textStyles.button, color = colorScheme.primary) }
                 }
+            }
+        },
+    )
+
+    GlassDialog(
+        backdrop = pageBackdrop,
+        show = showUnsavedExitDialog,
+        title = "未保存更改",
+        onDismissRequest = { showUnsavedExitDialog = false },
+        content = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                GlassDialogButton(
+                    onClick = {
+                        showUnsavedExitDialog = false
+                        isDirty = false
+                        navigator.pop()
+                    },
+                    modifier = Modifier.weight(1f),
+                ) { Text("放弃", style = MiuixTheme.textStyles.button, color = Color(0xFFE5484D)) }
+                GlassDialogButton(
+                    onClick = { showUnsavedExitDialog = false },
+                    modifier = Modifier.weight(1f),
+                ) { Text("取消", style = MiuixTheme.textStyles.button) }
+                GlassDialogButton(
+                    onClick = {
+                        showUnsavedExitDialog = false
+                        save(exitAfterSave = true)
+                    },
+                    modifier = Modifier.weight(1f),
+                ) { Text("保存", style = MiuixTheme.textStyles.button, color = colorScheme.primary) }
             }
         },
     )

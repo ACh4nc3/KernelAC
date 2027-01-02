@@ -16,11 +16,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.weishu.kernelsu.ui.util.ApkInspectInfo
 import me.weishu.kernelsu.ui.util.FileHashInfo
+import me.weishu.kernelsu.ui.util.FilePropertiesInfo
 import me.weishu.kernelsu.ui.util.FileSortField
+import me.weishu.kernelsu.ui.util.ImagePreviewInfo
 import me.weishu.kernelsu.ui.util.KacRootFileEngine
 import me.weishu.kernelsu.ui.util.KacSuiteManager
 import me.weishu.kernelsu.ui.util.KsuModuleZipInfo
 import me.weishu.kernelsu.ui.util.RootFileEntry
+import me.weishu.kernelsu.ui.util.StorageVolumeStat
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
@@ -69,8 +72,11 @@ data class FileBoxUiState(
     val inspectedApk: ApkInspectInfo? = null,
     val inspectedModuleZip: KsuModuleZipInfo? = null,
     val inspectedHashes: Pair<String, FileHashInfo>? = null,
+    val inspectedProperties: FilePropertiesInfo? = null,
+    val inspectedImage: ImagePreviewInfo? = null,
     val hexPreview: Pair<String, String>? = null,
     val installedApps: List<InstalledAppLite> = emptyList(),
+    val storageVolumes: List<StorageVolumeStat> = emptyList(),
 ) {
     val activeState: PaneState get() = if (activePane == PaneSide.LEFT) left else right
     val oppositePane: PaneSide get() = if (activePane == PaneSide.LEFT) PaneSide.RIGHT else PaneSide.LEFT
@@ -86,11 +92,20 @@ class FileBoxViewModel : ViewModel() {
     private val dirCache = ConcurrentHashMap<String, List<RootFileEntry>>()
     private var leftLoadJob: Job? = null
     private var rightLoadJob: Job? = null
+    private var dirStatsJob: Job? = null
 
     fun initIfNeeded(context: Context) {
         if (_uiState.value.left.entries.isEmpty() && !_uiState.value.left.isLoading) {
             refreshPane(context, PaneSide.LEFT)
             refreshPane(context, PaneSide.RIGHT)
+            refreshStorageVolumes()
+        }
+    }
+
+    fun refreshStorageVolumes() {
+        viewModelScope.launch {
+            val vols = withContext(Dispatchers.IO) { KacRootFileEngine.queryStorageVolumes() }
+            _uiState.update { it.copy(storageVolumes = vols) }
         }
     }
 
@@ -132,16 +147,51 @@ class FileBoxViewModel : ViewModel() {
         }
     }
 
+    fun selectAllInActivePane(visiblePaths: List<String>) {
+        if (visiblePaths.isEmpty()) return
+        _uiState.update { state ->
+            val side = state.activePane
+            val pane = state.activeState
+            val allSelected = visiblePaths.all { it in pane.selectedPaths }
+            val nextSel = if (allSelected) emptySet() else visiblePaths.toSet()
+            val updated = pane.copy(selectedPaths = nextSel)
+            state.copy(
+                multiSelectMode = nextSel.isNotEmpty() || state.oppositeState.selectedPaths.isNotEmpty(),
+                left = if (side == PaneSide.LEFT) updated else state.left,
+                right = if (side == PaneSide.RIGHT) updated else state.right,
+            )
+        }
+    }
+
+    fun invertSelectionInActivePane(visiblePaths: List<String>) {
+        if (visiblePaths.isEmpty()) return
+        _uiState.update { state ->
+            val side = state.activePane
+            val pane = state.activeState
+            val nextSel = visiblePaths.filterNot { it in pane.selectedPaths }.toSet()
+            val updated = pane.copy(selectedPaths = nextSel)
+            state.copy(
+                multiSelectMode = nextSel.isNotEmpty() || state.oppositeState.selectedPaths.isNotEmpty(),
+                left = if (side == PaneSide.LEFT) updated else state.left,
+                right = if (side == PaneSide.RIGHT) updated else state.right,
+            )
+        }
+    }
+
     fun clearToast() {
         _uiState.update { it.copy(toastMessage = null) }
     }
 
     fun clearInspectDialogs() {
+        dirStatsJob?.cancel()
+        dirStatsJob = null
         _uiState.update {
             it.copy(
                 inspectedApk = null,
                 inspectedModuleZip = null,
                 inspectedHashes = null,
+                inspectedProperties = null,
+                inspectedImage = null,
                 hexPreview = null,
             )
         }
@@ -459,6 +509,117 @@ class FileBoxViewModel : ViewModel() {
                         onSuccess = { "安装成功" },
                         onFailure = { e -> e.message ?: "安装失败" }
                     )
+                )
+            }
+        }
+    }
+
+    fun inspectProperties(path: String) {
+        dirStatsJob?.cancel()
+        viewModelScope.launch {
+            val res = withContext(Dispatchers.IO) { KacRootFileEngine.inspectPropertiesFast(path) }
+            res.fold(
+                onSuccess = { props ->
+                    _uiState.update { it.copy(inspectedProperties = props) }
+                    if (props.isDirectory) {
+                        dirStatsJob = viewModelScope.launch {
+                            val statsRes = withContext(Dispatchers.IO) {
+                                KacRootFileEngine.computeDirectoryStats(props.fullPath)
+                            }
+                            statsRes.onSuccess { stats ->
+                                _uiState.update { cur ->
+                                    val active = cur.inspectedProperties
+                                    if (active != null && active.fullPath == props.fullPath) {
+                                        cur.copy(
+                                            inspectedProperties = active.copy(
+                                                sizeBytes = if (stats.totalBytes > 0L) stats.totalBytes else active.sizeBytes,
+                                                isComputingSize = false,
+                                                itemSummary = "${stats.folderCount} 文件夹 · ${stats.fileCount} 文件",
+                                            )
+                                        )
+                                    } else {
+                                        cur
+                                    }
+                                }
+                            }.onFailure {
+                                _uiState.update { cur ->
+                                    val active = cur.inspectedProperties
+                                    if (active != null && active.fullPath == props.fullPath) {
+                                        cur.copy(inspectedProperties = active.copy(isComputingSize = false, itemSummary = "-"))
+                                    } else {
+                                        cur
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                onFailure = { e ->
+                    _uiState.update { it.copy(toastMessage = e.message ?: "读取属性失败") }
+                }
+            )
+        }
+    }
+
+    fun openImagePreview(context: Context, path: String, displayName: String? = null) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isBusy = true) }
+            val res = withContext(Dispatchers.IO) { KacRootFileEngine.loadImagePreview(context, path, displayName) }
+            _uiState.update { state ->
+                res.fold(
+                    onSuccess = { img -> state.copy(isBusy = false, inspectedImage = img) },
+                    onFailure = { e -> state.copy(isBusy = false, toastMessage = e.message ?: "预览失败") }
+                )
+            }
+        }
+    }
+
+    fun previewZipEntry(
+        context: Context,
+        entry: RootFileEntry,
+        onOpenEditor: (String) -> Unit,
+    ) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isBusy = true) }
+            val staged = withContext(Dispatchers.IO) {
+                KacRootFileEngine.extractZipEntryForPreview(context, entry.zipContainerPath, entry.zipEntryPath)
+            }
+            if (staged == null) {
+                _uiState.update { it.copy(isBusy = false, toastMessage = "文件过大或无法预览") }
+                return@launch
+            }
+            if (entry.isImage) {
+                val res = withContext(Dispatchers.IO) {
+                    KacRootFileEngine.loadImagePreview(context, staged.absolutePath, entry.name)
+                }
+                _uiState.update { state ->
+                    res.fold(
+                        onSuccess = { img -> state.copy(isBusy = false, inspectedImage = img) },
+                        onFailure = { state.copy(isBusy = false, toastMessage = "预览图片失败") }
+                    )
+                }
+            } else {
+                val isText = entry.isEditableText || withContext(Dispatchers.IO) {
+                    KacRootFileEngine.peekIsLikelyText(context, staged.absolutePath)
+                }
+                _uiState.update { it.copy(isBusy = false) }
+                if (isText) {
+                    onOpenEditor(staged.absolutePath)
+                } else {
+                    openHexPreview(context, staged.absolutePath, entry.name)
+                }
+            }
+        }
+    }
+
+    fun shareSingleFile(context: Context, path: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isBusy = true) }
+            val res = withContext(Dispatchers.IO) { KacRootFileEngine.shareFile(context, path) }
+            _uiState.update { state ->
+                res.fold(
+                    onSuccess = { state.copy(isBusy = false) },
+                    onFailure = { e -> state.copy(isBusy = false, toastMessage = e.message ?: "分享失败") }
                 )
             }
         }

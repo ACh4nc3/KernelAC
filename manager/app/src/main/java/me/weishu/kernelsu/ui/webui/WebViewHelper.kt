@@ -11,6 +11,7 @@ import android.net.Uri
 import android.os.Build
 import android.webkit.JsPromptResult
 import android.webkit.JsResult
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -93,6 +94,12 @@ internal suspend fun prepareWebView(
 
             val webView = WebView(activity)
             webView.setBackgroundColor(Color.TRANSPARENT)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                // Keep the WebView renderer at important priority even when covered by an
+                // external file picker (DocumentsUI / MT Manager), preventing OEM killers
+                // from terminating the renderer and crashing the manager on return.
+                webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
+            }
 
             val prefs = activity.getSharedPreferences("settings", Context.MODE_PRIVATE)
             WebView.setWebContentsDebuggingEnabled(prefs.getBoolean("enable_web_debugging", false))
@@ -161,6 +168,20 @@ internal suspend fun prepareWebView(
                     if (webUIState.isInsetsEnabled) webUIState.webView?.evaluateJavascript(webUIState.currentInsets.js, null)
                     view?.evaluateJavascript(loadDownloadJs(activity), null)
                     super.doUpdateVisitedHistory(view, url, isReload)
+                }
+
+                override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+                    // Never allow a killed WebView renderer to crash the host KernelAC process.
+                    if (view != null && view == webUIState.webView) {
+                        (view.parent as? android.view.ViewGroup)?.removeView(view)
+                        runCatching { view.destroy() }
+                        webUIState.webView = null
+                        webUIState.isUrlLoaded = false
+                        webUIState.filePathCallback?.onReceiveValue(null)
+                        webUIState.filePathCallback = null
+                        webUIState.uiEvent = WebUIEvent.Reload
+                    }
+                    return true
                 }
             }
 

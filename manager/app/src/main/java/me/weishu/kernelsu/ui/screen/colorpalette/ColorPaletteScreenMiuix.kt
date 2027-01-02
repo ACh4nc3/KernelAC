@@ -186,6 +186,8 @@ fun ColorPaletteScreenMiuix(
         outlineColor = colorScheme.outline,
         backgroundPath = uiState.customBackgroundPath,
         backgroundUpdatedAt = uiState.customBackgroundUpdatedAt,
+        homeBannerPath = uiState.homeBannerPath,
+        homeBannerUpdatedAt = uiState.homeBannerUpdatedAt,
         cardAlpha = cardAlphaDraft / 100f,
         blurPercent = blurDraft.roundToInt(),
         scrimPercent = scrimDraft.roundToInt(),

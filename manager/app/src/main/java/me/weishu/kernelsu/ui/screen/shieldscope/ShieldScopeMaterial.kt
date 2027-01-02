@@ -106,6 +106,7 @@ fun ShieldScopeScreenMaterial(
                 maxWidth >= 600.dp -> 600.dp
                 else -> Dp.Unspecified
             }
+            val isWideGrid = maxWidth >= 600.dp
             val horizontalPad = if (maxWidth >= 840.dp) 24.dp else 16.dp
             val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
@@ -151,29 +152,24 @@ fun ShieldScopeScreenMaterial(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                 ) {
-                                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(7.dp),
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(7.5.dp)
-                                                    .clip(CircleShape)
-                                                    .background(accent)
-                                            )
-                                            Text(
-                                                text = stringResource(R.string.kac_shield_scope_engine_title),
-                                                fontSize = 16.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = Color(0xFFF5F5F7),
-                                            )
-                                        }
+                                    Row(
+                                        modifier = Modifier.weight(1f).padding(end = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(7.5.dp)
+                                                .clip(CircleShape)
+                                                .background(accent)
+                                        )
                                         Text(
-                                            text = stringResource(R.string.kac_shield_scope_engine_sub),
-                                            fontSize = 12.sp,
-                                            color = Color(0xFFF5F5F7).copy(alpha = 0.65f),
-                                            modifier = Modifier.padding(top = 3.dp),
+                                            text = stringResource(R.string.kac_shield_scope_engine_title),
+                                            fontSize = 15.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Color(0xFFF5F5F7),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
                                     }
                                     Switch(
@@ -183,19 +179,40 @@ fun ShieldScopeScreenMaterial(
                                     )
                                 }
 
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    MatLayerBadge(stringResource(R.string.kac_layer_selinux), engine.selinuxHideActive)
-                                    MatLayerBadge(stringResource(R.string.kac_layer_props), engine.verifiedBootAligned)
-                                    MatLayerBadge(stringResource(R.string.kac_layer_umount), engine.kernelUmountActive)
-                                    MatLayerBadge(stringResource(R.string.kac_layer_avc), engine.nativeStealthEnabled)
+                                val layers = buildList {
+                                    add(stringResource(R.string.kac_layer_selinux) to engine.selinuxHideActive)
+                                    add(stringResource(R.string.kac_layer_props) to engine.verifiedBootAligned)
+                                    add(stringResource(R.string.kac_layer_umount) to engine.kernelUmountActive)
+                                    add(stringResource(R.string.kac_layer_avc) to engine.nativeStealthEnabled)
                                     if (engine.hmaDetected) {
-                                        MatLayerBadge(stringResource(R.string.kac_layer_hma_sync), true)
+                                        add(stringResource(R.string.kac_layer_hma_sync) to true)
                                     }
                                     if (engine.trickyStoreDetected) {
-                                        MatLayerBadge(stringResource(R.string.kac_layer_tee_sync), true)
+                                        add(stringResource(R.string.kac_layer_tee_sync) to true)
+                                    }
+                                }
+                                val layerCols = when {
+                                    isWideGrid -> layers.size.coerceAtLeast(1)
+                                    layers.size == 6 -> 3
+                                    else -> 2
+                                }
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    layers.chunked(layerCols).forEach { rowItems ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            rowItems.forEach { (label, active) ->
+                                                MatLayerBadge(
+                                                    label = label,
+                                                    active = active,
+                                                    modifier = Modifier.weight(1f),
+                                                )
+                                            }
+                                            repeat(layerCols - rowItems.size) {
+                                                Spacer(Modifier.weight(1f))
+                                            }
+                                        }
                                     }
                                 }
 
@@ -209,6 +226,9 @@ fun ShieldScopeScreenMaterial(
                                         fontSize = 12.5.sp,
                                         fontWeight = FontWeight.Medium,
                                         color = MatShieldEmeraldDark,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f).padding(end = 10.dp),
                                     )
                                     Box(
                                         modifier = Modifier
@@ -235,6 +255,8 @@ fun ShieldScopeScreenMaterial(
                                                 fontSize = 11.5.sp,
                                                 fontWeight = FontWeight.Medium,
                                                 color = Color(0xFFF5F5F7),
+                                                maxLines = 1,
+                                                softWrap = false,
                                             )
                                         }
                                     }
@@ -248,6 +270,7 @@ fun ShieldScopeScreenMaterial(
                     CloudSuiteCardMaterial(
                         state = state,
                         actions = actions,
+                        wide = isWideGrid,
                         fieldBg = fieldBg,
                         emerald = emerald,
                         isDark = isDark,
@@ -376,11 +399,11 @@ fun ShieldScopeScreenMaterial(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CloudSuiteCardMaterial(
     state: ShieldScopeUiState,
     actions: ShieldScopeActions,
+    wide: Boolean,
     fieldBg: Color,
     emerald: Color,
     isDark: Boolean,
@@ -415,6 +438,7 @@ private fun CloudSuiteCardMaterial(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Row(
+                    modifier = Modifier.weight(1f).padding(end = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -422,122 +446,125 @@ private fun CloudSuiteCardMaterial(
                         text = stringResource(R.string.kac_suite_title),
                         fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
                             .background(statusBg)
-                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                            .padding(horizontal = 8.dp, vertical = 2.5.dp),
                     ) {
                         Text(
                             text = if (suite.allCoreReady) {
                                 stringResource(R.string.kac_suite_core_ready)
                             } else {
-                                "${suite.activeCount}/${suite.totalCount}"
+                                "${suite.coreActiveCount}/${suite.coreTotalCount}"
                             },
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Medium,
                             color = statusFg,
+                            maxLines = 1,
+                            softWrap = false,
                         )
-                    }
-                    if (suite.nativeTeeIntact) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(emerald.copy(alpha = if (isDark) 0.18f else 0.12f))
-                                .padding(horizontal = 8.dp, vertical = 3.dp),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.kac_jailbreak_native_tee_badge),
-                                fontSize = 10.5.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = emerald,
-                            )
-                        }
                     }
                 }
 
                 if (suite.hasRoot) {
+                    val needsDeploy = !suite.allCoreReady
                     val primaryText = when {
                         state.isSuiteBusy -> stringResource(R.string.kac_suite_working)
+                        needsDeploy -> stringResource(R.string.kac_suite_init_btn)
                         else -> stringResource(R.string.kac_suite_tune_btn)
                     }
+                    val btnBg = if (needsDeploy) emerald else emerald.copy(alpha = if (isDark) 0.18f else 0.12f)
+                    val btnFg = if (needsDeploy) Color.White else emerald
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
-                            .background(emerald.copy(alpha = if (isDark) 0.18f else 0.12f))
+                            .background(btnBg)
                             .clickable(
                                 enabled = !state.isSuiteBusy,
-                                onClick = actions.onAutoTuneSuite,
+                                onClick = if (needsDeploy) actions.onInitializeSuite else actions.onAutoTuneSuite,
                             )
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                            .padding(horizontal = 12.dp, vertical = 5.5.dp),
                     ) {
                         Text(
                             text = primaryText,
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.Medium,
-                            color = emerald,
+                            color = btnFg,
+                            maxLines = 1,
+                            softWrap = false,
                         )
                     }
                 }
             }
 
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                suite.components.forEach { comp ->
-                    val dot = when {
-                        !suite.hasRoot -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
-                        comp.satisfied -> emerald
-                        else -> amber
-                    }
-                    val label = when {
-                        comp.skippedForNativeTee -> "${comp.component.displayName} · ${stringResource(R.string.kac_suite_native_tee_skip)}"
-                        comp.active -> comp.component.displayName
-                        comp.installed -> "${comp.component.displayName} · 未启用"
-                        else -> "${comp.component.displayName} · 安装"
-                    }
+            val suiteCols = if (wide) 4 else 2
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                suite.components.chunked(suiteCols).forEach { rowComps ->
                     Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(fieldBg)
-                            .clickable(
-                                enabled = suite.hasRoot && !state.isSuiteBusy && !comp.satisfied,
-                                onClick = { actions.onInstallComponent(comp.component) },
-                            )
-                            .padding(horizontal = 10.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(6.5.dp)
-                                .clip(CircleShape)
-                                .background(dot)
-                        )
-                        Text(
-                            text = label,
-                            fontSize = 11.5.sp,
-                        )
+                        rowComps.forEach { comp ->
+                            val isOptionalUninstalled = !comp.component.requiredForCore && !comp.installed
+                            val dot = when {
+                                !suite.hasRoot -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+                                comp.satisfied -> emerald
+                                isOptionalUninstalled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                                else -> amber
+                            }
+                            val label = when {
+                                comp.skippedForNativeTee -> stringResource(R.string.kac_suite_native_tee_chip)
+                                comp.active -> comp.effectiveName
+                                comp.installed -> "${comp.effectiveName} · ${stringResource(R.string.kac_suite_disabled_tag)}"
+                                isOptionalUninstalled -> "${comp.component.displayName} · ${stringResource(R.string.kac_suite_optional_tag)}"
+                                else -> "${comp.component.displayName} · ${stringResource(R.string.kac_suite_install_tag)}"
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(fieldBg)
+                                    .then(
+                                        if (suite.hasRoot && !state.isSuiteBusy && !comp.satisfied) {
+                                            Modifier.clickable { actions.onInstallComponent(comp.component) }
+                                        } else Modifier
+                                    )
+                                    .padding(horizontal = 11.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(6.5.dp)
+                                        .clip(CircleShape)
+                                        .background(dot)
+                                )
+                                Text(
+                                    text = label,
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        repeat(suiteCols - rowComps.size) {
+                            Spacer(Modifier.weight(1f))
+                        }
                     }
                 }
             }
 
             val redAlert = Color(0xFFFF453A)
             if (suite.nativeTeeIntact) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = stringResource(R.string.kac_keybox_native_tee_ok),
-                        fontSize = 12.sp,
-                        color = emerald,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (state.suiteNeedsReboot) {
+                if (state.suiteNeedsReboot) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(999.dp))
@@ -550,37 +577,41 @@ private fun CloudSuiteCardMaterial(
                                 fontSize = 11.5.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = amber,
+                                maxLines = 1,
+                                softWrap = false,
                             )
                         }
                     }
                 }
             } else {
                 val health = suite.keyboxHealth
-                val kbText = if (!suite.keyboxExists) {
-                    stringResource(R.string.kac_keybox_missing)
-                } else if (health.parsed) {
-                    val kindText = when (health.certKind) {
-                        KeyboxCertKind.OEM_HARDWARE -> stringResource(R.string.kac_kb_kind_oem)
-                        KeyboxCertKind.RKP_GREEN -> stringResource(R.string.kac_kb_kind_rkp_green)
-                        KeyboxCertKind.RKP_ORANGE -> stringResource(R.string.kac_kb_kind_rkp_orange)
-                        KeyboxCertKind.UNKNOWN -> "Keybox"
+                val kbText = when {
+                    suite.externalTeeSatisfied -> stringResource(R.string.kac_keybox_external_ok)
+                    !suite.keyboxExists -> stringResource(R.string.kac_keybox_missing)
+                    health.parsed -> {
+                        val kindText = when (health.certKind) {
+                            KeyboxCertKind.OEM_HARDWARE -> stringResource(R.string.kac_kb_kind_oem)
+                            KeyboxCertKind.RKP_GREEN -> stringResource(R.string.kac_kb_kind_rkp_green)
+                            KeyboxCertKind.RKP_ORANGE -> stringResource(R.string.kac_kb_kind_rkp_orange)
+                            KeyboxCertKind.UNKNOWN -> "Keybox"
+                        }
+                        val expiryText = if (health.isExpired) {
+                            stringResource(R.string.kac_kb_expired)
+                        } else {
+                            stringResource(R.string.kac_kb_days_left, health.daysRemaining)
+                        }
+                        val crlText = when (health.crlStatus) {
+                            KeyboxCrlStatus.CLEAN -> " · ${stringResource(R.string.kac_kb_crl_clean)}"
+                            KeyboxCrlStatus.REVOKED -> " · ${stringResource(R.string.kac_kb_crl_revoked)}"
+                            KeyboxCrlStatus.CHECK_FAILED -> " · ${stringResource(R.string.kac_kb_crl_err)}"
+                            KeyboxCrlStatus.UNCHECKED -> ""
+                        }
+                        "$kindText · $expiryText$crlText"
                     }
-                    val expiryText = if (health.isExpired) {
-                        stringResource(R.string.kac_kb_expired, health.validUntilText)
-                    } else {
-                        stringResource(R.string.kac_kb_days_left, health.daysRemaining)
-                    }
-                    val crlText = when (health.crlStatus) {
-                        KeyboxCrlStatus.CLEAN -> " · ${stringResource(R.string.kac_kb_crl_clean)}"
-                        KeyboxCrlStatus.REVOKED -> " · ${stringResource(R.string.kac_kb_crl_revoked)}"
-                        KeyboxCrlStatus.CHECK_FAILED -> " · ${stringResource(R.string.kac_kb_crl_err)}"
-                        KeyboxCrlStatus.UNCHECKED -> ""
-                    }
-                    "$kindText · $expiryText$crlText"
-                } else {
-                    stringResource(R.string.kac_keybox_ready, (suite.keyboxSizeBytes / 1024L).coerceAtLeast(1L))
+                    else -> stringResource(R.string.kac_keybox_ready, (suite.keyboxSizeBytes / 1024L).coerceAtLeast(1L))
                 }
                 val kbColor = when {
+                    suite.externalTeeSatisfied -> emerald
                     !suite.keyboxExists -> amber
                     health.parsed && (health.isExpired || health.crlStatus == KeyboxCrlStatus.REVOKED) -> redAlert
                     health.parsed && health.certKind == KeyboxCertKind.RKP_ORANGE -> amber
@@ -598,7 +629,7 @@ private fun CloudSuiteCardMaterial(
                         fontSize = 12.sp,
                         color = kbColor,
                         modifier = Modifier.weight(1f).padding(end = 8.dp),
-                        maxLines = 2,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -615,6 +646,8 @@ private fun CloudSuiteCardMaterial(
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Medium,
                                     color = amber,
+                                    maxLines = 1,
+                                    softWrap = false,
                                 )
                             }
                         }
@@ -636,6 +669,8 @@ private fun CloudSuiteCardMaterial(
                                     ),
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    softWrap = false,
                                 )
                             }
                         }
@@ -653,6 +688,8 @@ private fun CloudSuiteCardMaterial(
                                 text = stringResource(R.string.kac_keybox_import),
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                softWrap = false,
                             )
                         }
                     }
@@ -673,13 +710,13 @@ private fun CloudSuiteCardMaterial(
 }
 
 @Composable
-private fun MatLayerBadge(label: String, active: Boolean) {
+private fun MatLayerBadge(label: String, active: Boolean, modifier: Modifier = Modifier) {
     val dot = if (active) MatShieldEmeraldDark else Color.White.copy(alpha = 0.35f)
     Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(999.dp))
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
             .background(Color.White.copy(alpha = if (active) 0.11f else 0.06f))
-            .padding(horizontal = 9.dp, vertical = 4.dp),
+            .padding(horizontal = 9.dp, vertical = 5.5.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
@@ -693,6 +730,8 @@ private fun MatLayerBadge(label: String, active: Boolean) {
             text = label,
             fontSize = 11.sp,
             color = Color(0xFFF5F5F7).copy(alpha = if (active) 0.92f else 0.55f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -720,6 +759,8 @@ private fun MatFilterPill(
             fontSize = 12.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             color = fg,
+            maxLines = 1,
+            softWrap = false,
         )
     }
 }

@@ -770,6 +770,7 @@ private fun ShieldSummaryCard(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Row(
+                        modifier = Modifier.weight(1f).padding(end = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
@@ -778,6 +779,8 @@ private fun ShieldSummaryCard(
                             fontSize = 15.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                         Box(
                             modifier = Modifier
@@ -790,6 +793,8 @@ private fun ShieldSummaryCard(
                                 fontSize = 11.5.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = badgeFg,
+                                maxLines = 1,
+                                softWrap = false,
                             )
                         }
                     }
@@ -810,6 +815,7 @@ private fun ShieldSummaryCard(
                             fontWeight = FontWeight.Medium,
                             color = emerald,
                             maxLines = 1,
+                            softWrap = false,
                         )
                     }
                 }

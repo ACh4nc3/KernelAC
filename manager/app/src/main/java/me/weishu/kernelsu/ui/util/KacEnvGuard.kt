@@ -411,9 +411,9 @@ start_daemons
             fi
             [ "${'$'}HAS_HMA" = "0" ] && MISSING=${'$'}((MISSING + 1))
 
-            if [ "${if (runCatching { Natives.isLateLoadMode }.getOrDefault(false)) "0" else "1"}" = "1" ]; then
+            if [ "${if (runCatching { Natives.isLateLoadMode }.getOrDefault(false) || KacTeeProbe.probe().isLockedAndTrusted) "0" else "1"}" = "1" ]; then
               HAS_TEE=0
-              for m in tricky_store tricky_store_oss teesimulator teesimulator_rs ohmykeymint alwaysstrong; do
+              for m in tricky_store tricky_store_oss teesimulator teesimulator_rs ohmykeymint custommykeymint CustomMyKeymint alwaysstrong; do
                 if [ -d "/data/adb/modules/${'$'}m" ] && [ ! -f "/data/adb/modules/${'$'}m/disable" ] && [ ! -f "/data/adb/modules/${'$'}m/remove" ]; then
                   HAS_TEE=1; break
                 fi

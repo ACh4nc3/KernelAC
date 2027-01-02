@@ -1,19 +1,26 @@
 package me.weishu.kernelsu.ui.util
 
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.database.sqlite.SQLiteDatabase
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.Matrix
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
+import android.media.ExifInterface
 import android.os.Build
+import android.os.StatFs
 import android.system.Os
 import android.system.OsConstants
 import android.util.LruCache
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.content.FileProvider
+import me.weishu.kernelsu.BuildConfig
 import java.io.File
 import java.io.FileOutputStream
 import java.io.RandomAccessFile
@@ -49,9 +56,23 @@ data class RootFileEntry(
         get() = name.substringAfterLast('.', "").lowercase()
 
     val isEditableText: Boolean
+        get() = !isDirectory && (
+            ext in setOf(
+                "txt", "sh", "prop", "json", "xml", "conf", "cfg", "ini", "log",
+                "yml", "yaml", "md", "rc", "list", "rules", "rule", "hosts", "gradle",
+                "kt", "kts", "java", "py", "c", "cpp", "h", "hpp", "rs", "go",
+                "js", "mjs", "ts", "tsx", "css", "html", "htm", "csv", "sql",
+                "toml", "properties", "env", "bak", "diff", "patch", "mk"
+            ) || name.lowercase() in setOf(
+                "ksu_config", "disable", "remove", "update", "skip_mount", "auto_mount",
+                "hosts", "mounts", "cmdline", "version", "makefile", "dockerfile", ".gitignore", ".nomedia"
+            )
+            )
+
+    val isCodeOrConfig: Boolean
         get() = !isDirectory && ext in setOf(
-            "txt", "sh", "prop", "json", "xml", "conf", "cfg", "ini", "log",
-            "yml", "yaml", "md", "rc", "list", "rules", "hosts", "gradle", "kt", "java", "py", "c", "h", "toml"
+            "json", "xml", "prop", "conf", "cfg", "ini", "yml", "yaml", "toml",
+            "rule", "rules", "rc", "kt", "kts", "java", "py", "c", "cpp", "h", "rs", "js", "ts", "html", "css", "sql"
         )
 
     val isArchive: Boolean
@@ -106,6 +127,51 @@ data class FileHashInfo(
 )
 
 @Immutable
+data class FilePropertiesInfo(
+    val name: String,
+    val fullPath: String,
+    val isDirectory: Boolean,
+    val sizeBytes: Long,
+    val isComputingSize: Boolean = false,
+    val itemSummary: String = "",
+    val modeSymbolic: String = "",
+    val modeOctal: String = "",
+    val ownerGroup: String = "",
+    val selinuxContext: String = "",
+    val symlinkTarget: String = "",
+    val modifiedTime: String = "",
+)
+
+@Immutable
+data class DirectorySizeStats(
+    val totalBytes: Long,
+    val folderCount: Int,
+    val fileCount: Int,
+)
+
+@Immutable
+data class ImagePreviewInfo(
+    val name: String,
+    val fullPath: String,
+    val bitmap: ImageBitmap,
+    val width: Int,
+    val height: Int,
+    val sizeBytes: Long,
+)
+
+@Immutable
+data class StorageVolumeStat(
+    val label: String,
+    val path: String,
+    val usedBytes: Long,
+    val totalBytes: Long,
+) {
+    val freeBytes: Long get() = (totalBytes - usedBytes).coerceAtLeast(0L)
+    val usedFraction: Float
+        get() = if (totalBytes <= 0L) 0f else (usedBytes.toDouble() / totalBytes.toDouble()).toFloat().coerceIn(0f, 1f)
+}
+
+@Immutable
 data class SqliteTablePreview(
     val tableName: String,
     val columns: List<String>,
@@ -130,6 +196,7 @@ data class TextFileReadResult(
 object KacRootFileEngine {
 
     private val apkIconCache = LruCache<String, ImageBitmap>(120)
+    private val imageThumbCache = LruCache<String, ImageBitmap>(160)
     private val timeFormatter = ThreadLocal.withInitial {
         SimpleDateFormat("yy-MM-dd HH:mm", Locale.getDefault())
     }
@@ -869,15 +936,26 @@ object KacRootFileEngine {
         res.out.joinToString("\n")
     }
 
-    fun writeTextFilePreservePerms(context: Context, path: String, content: String): Result<Unit> = runCatching {
+    fun writeTextFilePreservePerms(
+        context: Context,
+        path: String,
+        content: String,
+        keepTailFromOffset: Long? = null,
+    ): Result<Unit> = runCatching {
         val tmp = File(context.cacheDir, "kac_edit_${System.nanoTime()}.tmp")
         try {
             tmp.writeText(content, Charsets.UTF_8)
+            val tailAppendCmd = if (keepTailFromOffset != null && keepTailFromOffset > 0L) {
+                "tail -c +${keepTailFromOffset + 1L} \"\$TARGET\" >> \"\$SRC\" 2>/dev/null || true"
+            } else {
+                "true"
+            }
             val cmd = """
                 TARGET=${q(path)}
                 SRC=${q(tmp.absolutePath)}
                 MODE=${'$'}(stat -c '%a' "${'$'}TARGET" 2>/dev/null || echo '644')
                 OWNER=${'$'}(stat -c '%u:%g' "${'$'}TARGET" 2>/dev/null || echo '')
+                $tailAppendCmd &&
                 cat "${'$'}SRC" > "${'$'}TARGET" &&
                 chmod "${'$'}MODE" "${'$'}TARGET" 2>/dev/null || true
                 [ -n "${'$'}OWNER" ] && chown "${'$'}OWNER" "${'$'}TARGET" 2>/dev/null || true
@@ -1185,6 +1263,287 @@ object KacRootFileEngine {
         bytes < 1024L * 1024L -> String.format("%.2fK", bytes / 1024.0)
         bytes < 1024L * 1024L * 1024L -> String.format("%.2fM", bytes / (1024.0 * 1024.0))
         else -> String.format("%.2fG", bytes / (1024.0 * 1024.0 * 1024.0))
+    }
+
+    private fun applyExifOrientation(filePath: String, bmp: Bitmap): Pair<Bitmap, Boolean> {
+        val orient = runCatching {
+            ExifInterface(filePath).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+        }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+        val deg = when (orient) {
+            ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+            ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+            ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+            else -> 0f
+        }
+        if (deg == 0f) return bmp to false
+        val m = Matrix().apply { postRotate(deg) }
+        val rotated = runCatching { Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true) }.getOrNull() ?: return bmp to false
+        if (rotated !== bmp) bmp.recycle()
+        return rotated to (deg == 90f || deg == 270f)
+    }
+
+    fun loadImageThumbnail(context: Context, imagePath: String): ImageBitmap? {
+        imageThumbCache.get(imagePath)?.let { return it }
+        val local = ensureReadableLocalCopy(context, imagePath) ?: return null
+        val isTemp = local.parentFile?.name == "kac_fm_tmp"
+        return try {
+            if (local.length() <= 0L || local.length() > 32L * 1024L * 1024L) return null
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(local.absolutePath, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+            var sample = 1
+            val target = 96
+            while (bounds.outWidth / (sample * 2) >= target && bounds.outHeight / (sample * 2) >= target) {
+                sample *= 2
+            }
+            val opts = BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            val rawBmp = BitmapFactory.decodeFile(local.absolutePath, opts) ?: return null
+            val (bmp, _) = applyExifOrientation(local.absolutePath, rawBmp)
+            val img = bmp.asImageBitmap()
+            imageThumbCache.put(imagePath, img)
+            img
+        } catch (_: Throwable) {
+            null
+        } finally {
+            if (isTemp) local.delete()
+        }
+    }
+
+    fun loadImagePreview(context: Context, imagePath: String, displayName: String? = null): Result<ImagePreviewInfo> = runCatching {
+        val local = ensureReadableLocalCopy(context, imagePath) ?: error("无法读取图片")
+        val isTemp = local.parentFile?.name == "kac_fm_tmp"
+        try {
+            val size = local.length().coerceAtLeast(0L)
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(local.absolutePath, bounds)
+            val origW = bounds.outWidth
+            val origH = bounds.outHeight
+            if (origW <= 0 || origH <= 0) error("不支持的图片格式")
+            var sample = 1
+            val maxDim = maxOf(origW, origH)
+            while (maxDim / sample > 2048) {
+                sample *= 2
+            }
+            val opts = BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            val rawBmp = BitmapFactory.decodeFile(local.absolutePath, opts) ?: error("解码图片失败")
+            val (bmp, swappedAxes) = applyExifOrientation(local.absolutePath, rawBmp)
+            ImagePreviewInfo(
+                name = displayName ?: File(imagePath).name,
+                fullPath = imagePath,
+                bitmap = bmp.asImageBitmap(),
+                width = if (swappedAxes) origH else origW,
+                height = if (swappedAxes) origW else origH,
+                sizeBytes = size,
+            )
+        } finally {
+            if (isTemp) local.delete()
+        }
+    }
+
+    fun peekIsLikelyText(context: Context, path: String): Boolean {
+        val local = ensureReadableLocalCopy(context, path) ?: return false
+        val isTemp = local.parentFile?.name == "kac_fm_tmp"
+        return try {
+            val len = local.length()
+            if (len == 0L) return true
+            if (len > 8L * 1024L * 1024L) return false
+            val buf = ByteArray(1024)
+            val n = local.inputStream().use { it.read(buf) }
+            if (n <= 0) return true
+            // Reject ELF / ZIP / DEX / PDF / PNG magic headers immediately
+            if (n >= 4 && buf[0] == 0x7F.toByte() && buf[1] == 'E'.code.toByte()) return false
+            if (n >= 2 && buf[0] == 'P'.code.toByte() && buf[1] == 'K'.code.toByte()) return false
+            var ctrl = 0
+            for (i in 0 until n) {
+                val b = buf[i].toInt() and 0xFF
+                if (b == 0) return false
+                if (b < 0x09 || (b in 0x0E..0x1F)) ctrl++
+            }
+            ctrl * 20 <= n
+        } catch (_: Throwable) {
+            false
+        } finally {
+            if (isTemp) local.delete()
+        }
+    }
+
+    fun extractZipEntryForPreview(context: Context, zipPath: String, entryPath: String): File? {
+        val localZip = ensureReadableLocalCopy(context, zipPath) ?: return null
+        val isTemp = localZip.parentFile?.name == "kac_fm_tmp"
+        return try {
+            val previewDir = File(context.cacheDir, "kac_zip_preview").apply { mkdirs() }
+            val cutoff = System.currentTimeMillis() - 20L * 60L * 1000L
+            previewDir.listFiles()?.forEach { if (it.isFile && it.lastModified() < cutoff) it.delete() }
+            ZipFile(localZip).use { zf ->
+                val clean = entryPath.trimStart('/')
+                val ze = zf.getEntry(clean) ?: return null
+                if (ze.isDirectory || ze.size > 16L * 1024L * 1024L) return null
+                val safeName = clean.substringAfterLast('/').ifBlank { "entry" }
+                    .replace(Regex("[/\\\\:*?\"<>|]"), "_")
+                val out = File(previewDir, safeName)
+                zf.getInputStream(ze).use { inp ->
+                    FileOutputStream(out).use { fos -> inp.copyTo(fos) }
+                }
+                out
+            }
+        } catch (_: Throwable) {
+            null
+        } finally {
+            if (isTemp) localZip.delete()
+        }
+    }
+
+    /**
+     * Instant (<20ms) metadata read: stat + SELinux context + symlink target.
+     * Recursive directory size is computed asynchronously via [computeDirectoryStats] so opening
+     * Properties on huge folders like `/sdcard/Android` or `/data` never stalls the UI.
+     */
+    fun inspectPropertiesFast(path: String): Result<FilePropertiesInfo> = runCatching {
+        val norm = normalizePath(path)
+        val cmd = """
+            P=${q(norm)}
+            [ -d "${'$'}P" ] && echo "DIR=1" || echo "DIR=0"
+            echo "ST=${'$'}(stat -c '%A|%a|%U:%G (%u:%g)|%s|%y' "${'$'}P" 2>/dev/null)"
+            echo "SE=${'$'}(ls -Zd "${'$'}P" 2>/dev/null | awk '{print ${'$'}1}')"
+            echo "LN=${'$'}(readlink "${'$'}P" 2>/dev/null || echo '')"
+        """.trimIndent()
+        val lines = KsuCli.SHELL.newJob().add(cmd).to(ArrayList<String>(), null).exec().out
+        var isDir = false
+        var symMode = "-"
+        var octMode = "-"
+        var ownerGrp = "-"
+        var fileBytes = 0L
+        var mtime = "-"
+        var seCtx = "-"
+        var linkTo = ""
+
+        for (line in lines) {
+            when {
+                line.startsWith("DIR=") -> isDir = line.removePrefix("DIR=").trim() == "1"
+                line.startsWith("ST=") -> {
+                    val p = line.removePrefix("ST=").split('|')
+                    symMode = p.getOrElse(0) { "-" }.trim().ifBlank { "-" }
+                    octMode = p.getOrElse(1) { "-" }.trim().padStart(4, '0')
+                    ownerGrp = p.getOrElse(2) { "-" }.trim().ifBlank { "-" }
+                    fileBytes = p.getOrElse(3) { "0" }.trim().toLongOrNull() ?: 0L
+                    mtime = p.getOrElse(4) { "-" }.trim().substringBefore('.').ifBlank { "-" }
+                }
+                line.startsWith("SE=") -> seCtx = line.removePrefix("SE=").trim().ifBlank { "-" }
+                line.startsWith("LN=") -> linkTo = line.removePrefix("LN=").trim()
+            }
+        }
+        FilePropertiesInfo(
+            name = norm.substringAfterLast('/').ifEmpty { "/" },
+            fullPath = norm,
+            isDirectory = isDir,
+            sizeBytes = fileBytes,
+            isComputingSize = isDir,
+            itemSummary = if (isDir) "正在统计子项…" else "",
+            modeSymbolic = symMode,
+            modeOctal = octMode,
+            ownerGroup = ownerGrp,
+            selinuxContext = seCtx,
+            symlinkTarget = linkTo,
+            modifiedTime = mtime,
+        )
+    }
+
+    fun computeDirectoryStats(path: String): Result<DirectorySizeStats> = runCatching {
+        val norm = normalizePath(path)
+        // Run in an isolated root shell so closing Properties never blocks directory navigation on KsuCli.SHELL
+        val lines = withNewRootShell {
+            val simpleCmd = """
+                P=${q(norm)}
+                DIR_BYTES=${'$'}(timeout 2 du -sb "${'$'}P" 2>/dev/null | awk '{print ${'$'}1}')
+                DCNT=${'$'}(timeout 2 find "${'$'}P" -maxdepth 3 -mindepth 1 -type d 2>/dev/null | wc -l)
+                FCNT=${'$'}(timeout 2 find "${'$'}P" -maxdepth 3 -type f 2>/dev/null | wc -l)
+                echo "${'$'}{DIR_BYTES:-0}|${'$'}{DCNT:-0}|${'$'}{FCNT:-0}"
+            """.trimIndent()
+            newJob().add(simpleCmd).to(ArrayList<String>(), null).exec().out
+        }
+        val parts = lines.lastOrNull()?.split('|').orEmpty()
+        DirectorySizeStats(
+            totalBytes = parts.getOrNull(0)?.trim()?.toLongOrNull() ?: 0L,
+            folderCount = parts.getOrNull(1)?.trim()?.toIntOrNull() ?: 0,
+            fileCount = parts.getOrNull(2)?.trim()?.toIntOrNull() ?: 0,
+        )
+    }
+
+    fun queryStorageVolumes(): List<StorageVolumeStat> {
+        fun statMount(label: String, displayPath: String, probePath: String): StorageVolumeStat? = runCatching {
+            val sf = StatFs(probePath)
+            val total = sf.totalBytes
+            val avail = sf.availableBytes
+            if (total <= 0L) null
+            else StorageVolumeStat(
+                label = label,
+                path = displayPath,
+                usedBytes = (total - avail).coerceAtLeast(0L),
+                totalBytes = total,
+            )
+        }.getOrNull()
+
+        val result = ArrayList<StorageVolumeStat>(4)
+        val internal = statMount("内部存储", "/sdcard", "/storage/emulated/0")
+            ?: statMount("内部存储", "/sdcard", "/data")
+        if (internal != null) result.add(internal)
+
+        // Only add /data separately if it sits on a distinct filesystem capacity from /sdcard
+        val dataVol = statMount("Data 分区", "/data", "/data")
+        if (dataVol != null && (internal == null || dataVol.totalBytes != internal.totalBytes)) {
+            result.add(dataVol)
+        }
+
+        // Detect external SD card / USB OTG mounts under /storage/*
+        runCatching {
+            File("/storage").listFiles()?.forEach { f ->
+                if (f.isDirectory && f.name != "emulated" && f.name != "self" && f.canRead()) {
+                    statMount("外置存储 (${f.name})", f.absolutePath, f.absolutePath)?.let { ext ->
+                        if (result.none { it.totalBytes == ext.totalBytes && it.usedBytes == ext.usedBytes }) {
+                            result.add(ext)
+                        }
+                    }
+                }
+            }
+        }
+
+        statMount("系统根分区 /", "/", "/")?.let { rootVol ->
+            if (result.none { it.totalBytes == rootVol.totalBytes && it.path == rootVol.path }) {
+                result.add(rootVol)
+            }
+        }
+        return result
+    }
+
+    fun shareFile(context: Context, rootPath: String): Result<Unit> = runCatching {
+        val shareDir = File(context.cacheDir, "kac_share").apply { mkdirs() }
+        val cutoff = System.currentTimeMillis() - 30L * 60L * 1000L
+        shareDir.listFiles()?.forEach { if (it.isFile && it.lastModified() < cutoff) it.delete() }
+
+        val src = File(rootPath)
+        val safeName = src.name.ifBlank { "file" }
+        val staged = File(shareDir, safeName)
+        if (src.isFile && src.canRead() && src.length() <= 128L * 1024L * 1024L) {
+            src.copyTo(staged, overwrite = true)
+        } else {
+            val ok = KsuCli.SHELL.newJob()
+                .add("cp -f ${q(rootPath)} ${q(staged.absolutePath)} && chmod 644 ${q(staged.absolutePath)}")
+                .exec().isSuccess
+            if (!ok || !staged.exists()) error("无法准备分享文件")
+        }
+        val uri = FileProvider.getUriForFile(context, "${BuildConfig.APPLICATION_ID}.fileprovider", staged)
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "*/*"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(Intent.createChooser(intent, safeName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
     fun androidVersionLabel(sdk: Int): String = when (sdk) {
